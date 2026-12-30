@@ -94,8 +94,9 @@ function agentBox(a,rewrite=false){
   if(!a)return '';
   if(a.error)return '<div class="suggest">'+html(a.error)+'</div>';
   const warnings=rewrite?E.warnings(currentLine().text,a.output):[];
+  const keep=rewrite&&a.trace.includes('保留原句');
   return '<div class="feedback"><strong>本机模型建议 · 需自行核实</strong><pre>'+html(a.output)+'</pre>'+
-    (rewrite?(warnings.length?'<p class="error">建议中可能新增了 '+html(warnings.join('、'))+'。请对照原文手动校正。</p>':'<button class="link" data-act="usedraft">放入草稿，继续检查</button>'):'')+
+    (keep?'<p>建议保留原句。需要更具体时，请手动补充已核实的细节。</p>':rewrite?(warnings.length?'<p class="error">建议中可能新增了 '+html(warnings.join('、'))+'。请对照原文手动校正。</p>':'<button class="link" data-act="usedraft">放入草稿，继续检查</button>'):'')+
     '<details><summary>查看工具调用</summary><small>'+html(a.trace.join(' → '))+'</small></details></div>';
 }
 function getTurn(){

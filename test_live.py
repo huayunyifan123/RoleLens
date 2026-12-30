@@ -1,5 +1,6 @@
 """Run against a live local server and a real, locally installed Ollama model."""
 import json
+from agents import repeated_action
 from http.client import HTTPConnection
 
 
@@ -27,3 +28,6 @@ if __name__=="__main__":
     assert f["trace"][0]=="模型规划" and f["trace"][1] in ("outline","guide","evidence")
     w=request(dict(args,mode="rewrite"))
     assert w["trace"][1]=="evidence"
+    assert "Python" in w["output"] and "测试" in w["output"] and not repeated_action(w["output"])
+    assert "上传" in q["output"] or "测试" in q["output"] or "Python" in q["output"]
+    assert "？" in f["output"] or "?" in f["output"]

@@ -43,6 +43,34 @@ class AgentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 agents.run(context(mode="rewrite",evidence="了解容器"),lambda *_:output)
 
+    def test_repetition_retry(self):
+        replies=iter(["编写了使用 Python 编写的文件上传测试。","用 Python 编写文件上传测试。"])
+        calls=[]
+        def answer(prompt,payload):
+            calls.append(dict(payload))
+            return next(replies)
+        result=agents.run(context(mode="rewrite",evidence="编写 Python 文件上传测试。"),answer)
+        self.assertEqual(result["output"],"用 Python 编写文件上传测试。")
+        self.assertEqual(calls,[{"原句":"编写 Python 文件上传测试。"}]*2)
+        self.assertIn("重复措辞重试",result["trace"])
+
+    def test_repeated_twice_keeps_original(self):
+        result=agents.run(context(mode="rewrite",evidence="用 Python 开发测试"),lambda *_:"开发了使用 Python 开发的测试")
+        self.assertEqual(result["output"],"用 Python 开发测试")
+        self.assertIn("保留原句",result["trace"])
+
+    def test_guard_on_second_pass(self):
+        replies=iter(["编写了使用 Python 编写的测试","编写 10 项测试"])
+        with self.assertRaises(ValueError):
+            agents.run(context(mode="rewrite",evidence="编写测试"),lambda *_:next(replies))
+
+    def test_figure_and_scope_changes(self):
+        for before,after in [("编写 12 项测试","编写了测试"),("验证 12 个样例","验证 12% 的样例"),
+                             ("测试 12 项","测试 12 项，修复 １２ 项"),("参与开发","主导开发"),("学习 Docker","部署 Docker")]:
+            with self.assertRaises(ValueError):
+                agents.validate_rewrite(before,after)
+        agents.validate_rewrite("测试 １２ 项","测试 12 项")
+
     def test_contact_mask(self):
         self.assertEqual(agents.mask("13800000000 demo@example.org"),"[电话] [邮箱]")
 

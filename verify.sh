@@ -33,7 +33,7 @@ case "$1" in
     docker exec "$container" ollama list
     python test_live.py | tee /tmp/rolelens-replies
     docker exec "$container" ollama ps
-    if [[ -n "$GITHUB_STEP_SUMMARY" ]]; then
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
       printf '### Local Ollama · %s\n\n' "$model" >> "$GITHUB_STEP_SUMMARY"
       sed 's/^/    /' /tmp/rolelens-replies >> "$GITHUB_STEP_SUMMARY"
     fi
