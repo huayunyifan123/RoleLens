@@ -26,6 +26,20 @@ class AgentTests(unittest.TestCase):
         self.assertNotIn("操作", missing(reply))
         self.assertNotIn("验证", missing(reply))
 
+    def test_project_question(self):
+        data = context(mode="question", sources=["FastAPI", "BM25 检索"])
+        result = agents.run(data, lambda *_: '{"source":"2","question":"BM25 如何检索？"}')
+        self.assertEqual(result["source"], 2)
+        for raw in ['{"source":"3","question":"BM25 如何检索？"}',
+                    '{"source":"1","question":"BM25 如何检索？"}', 'invalid']:
+            with self.assertRaises(ValueError):
+                agents.run(data, lambda *_: raw)
+
+    def test_missing_passages(self):
+        for sources in [[], [" "], ["x"*421], ["a"]*4, "outside"]:
+            with self.assertRaises(ValueError):
+                agents.run(context(mode="question", sources=sources), lambda *_: self.fail())
+
     def test_router(self):
         calls=[]
         def reply(prompt, payload, schema=None):

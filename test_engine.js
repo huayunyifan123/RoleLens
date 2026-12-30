@@ -159,3 +159,10 @@ test('a troubleshooting step still counts alongside the symptom',()=>{
   a.equal(row('排查 Docker 启动失败的问题','Docker').level,2);
   a.equal(row('我在本机启动 Docker 服务','Docker').level,2);
 });
+
+test('NoteTrace ranks project passages and preserves source lines',()=>{
+  const n=require('./notetrace');
+  const search=n.build(n.split('repo.md','# 检索\nBM25 词频\n\nDocker 服务'));
+  a.equal(search('BM25')[0].start,2);
+  a.deepEqual(search('Redis'),[]);
+});

@@ -241,11 +241,43 @@ def validate_text(result):
         raise ValueError("模型没有返回可用的短文本，请重试。")
 
 
+def project_question(c, sources, generate):
+    if not isinstance(sources, list) or not 1 <= len(sources) <= 3 or any(
+            not isinstance(s, str) or not s.strip() or len(s) > 420 for s in sources):
+        raise ValueError("需要一到三段有效的项目原文。")
+    passages = {str(i): mask(s) for i, s in enumerate(sources, 1)}
+    schema = {"type":"object", "properties":{
+        "source":{"type":"string","enum":list(passages)},
+        "question":{"type":"string","maxLength":100}},
+        "required":["source","question"],"additionalProperties":False}
+    raw = generate("针对岗位从材料中选一段，返回其编号和一个简短的中文技术面试问题。"
+                   "若原文中有岗位技能名，题目必须逐字包含技能名（例如 BM25），否则须包含原文中的一个技术词，只问实现或验证思路，以问号结尾。"
+                   "不得要求提交代码，不要假设候选人做过该项目。"+POLICY,
+                   {"岗位":c.job,"技能":c.skill,"材料":passages}, schema)
+    try:
+        obj = json.loads(raw)
+        if not isinstance(obj,dict) or set(obj)!={"source","question"}:
+            raise ValueError()
+        passage = passages[obj["source"]]
+        q = obj["question"]
+        validate_text(q)
+        if (not re.fullmatch(r"[^。！？!?\n]{2,100}[?？]",q) or MATERIAL_REQUEST.search(q)
+                or not any(t.lower() in passage.lower() for t in re.findall(
+                    r"(?=([a-zA-Z_][a-zA-Z_0-9]+|[一-鿿]{2}))",q))):
+            raise ValueError()
+    except (KeyError,TypeError,ValueError):
+        raise ValueError("模型未给出可核对的项目题，请重试或用原文练习。") from None
+    return {"model":MODEL,"output":mask(q),"source":int(obj["source"]),
+            "trace":["NoteTrace 检索","来源编号核对","question","输出检查"]}
+
+
 def run(data, generate=chat):
     mode = data.get("mode")
     if not isinstance(mode,str) or mode not in INSTRUCTIONS:
         raise ValueError("未知任务。")
     c = Context.parse(data)
+    if mode == "question" and "sources" in data:
+        return project_question(c, data["sources"], generate)
     if mode=="feedback" and not (c.answer and c.question):
         raise ValueError("请先填写回答。")
     if mode=="rewrite" and not c.evidence:

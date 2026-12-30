@@ -40,5 +40,9 @@ if __name__=="__main__":
     assert "Python" in w["output"] and "测试" in w["output"] and not repeated_action(w["output"])
     assert "上传" in q["output"] or "测试" in q["output"] or "Python" in q["output"]
     assert "？" in f["output"] or "?" in f["output"]
+    project = request(dict(mode="question", skill="BM25", job="用 BM25 实现检索",
+                           sources=["BM25 检索使用词频与文档长度对候选段落进行评分。"]))
+    assert project["source"] == 1 and project["model"] == q["model"]
+    q["project"] = project
     for task in (q, f, w):
         print(json.dumps(task, ensure_ascii=False), flush=True)

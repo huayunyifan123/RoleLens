@@ -120,6 +120,53 @@ function progressText(a){
   const gained=a.feedback.gained;
   return '已补充 '+n+' / 5 次 · '+(gained.length?'比初答多提到'+gained.join('、'):'暂未识别出新的结构要点');
 }
+function projectPanel(s,r,a){
+  const k=s.kb;
+  const source=a.custom?.source;
+  return (source?'<div class="suggest"><strong>本题依据 · '+html(source.ref)+'</strong><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+html(source.body)+'</pre><small>请核对题目与原文。资料不代表个人经历。</small></div>':'')+
+    '<details class="suggest" '+(k?.open?'open':'')+'><summary>项目知识库 · NoteTrace</summary>'+
+    '<p>按岗位技能查找项目依据，或试试内置源码。仅使用可分享的材料，文件内容会作为文本读取。</p>'+
+    '<label for="kbfile">导入项目文件（UTF-8，最多 256 KB）</label><input id="kbfile" type="file" style="max-width:100%" accept=".md,.txt,.py,.js,.ts">'+
+    '<p>'+html(k?.name||'未加载文件')+'</p><label for="kbquery">检索词</label><input id="kbquery" maxlength="80" value="'+html(k?.query??r.name)+'">'+
+    '<div class="actions"><button class="outline" data-act="samplekb">试用 BM25 源码</button><button class="primary" data-act="findkb">检索原文</button></div>'+
+    '<div id="kbresults" aria-live="polite">'+(k?.result||'')+'</div></details>';
+}
+function searchProject(s){
+  const k=s.kb;
+  if(!k){toast('请先导入文件或试用源码。');return}
+  seq++;
+  k.open=true;k.query=$('kbquery').value.trim();
+  k.hits=k.search(k.query,3).map(h=>({body:h.body,ref:h.name+' · '+h.title+' L'+h.start+'–'+h.end}));
+  k.result=k.hits.length?k.hits.map((h,i)=>'<details><summary>['+(i+1)+'] '+html(h.ref)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+html(h.body)+'</pre></details>').join('')+
+    '<div class="actions"><button class="outline" data-act="readkb">用首段练习</button><button class="primary" data-act="askkb">模型依据原文出题</button></div><small>模型仅接收命中的正文片段和岗位信息。替换当前题目后可继续追问。</small>':
+    '<p>没有匹配原文。请换一个技术词，当前题目保留。</p>';
+  draw();
+}
+function loadProject(s,name,raw,query){
+  const nt=window.NoteTrace;
+  s.kb={name,search:nt.build(nt.split(name,raw))};
+  $('kbquery').value=query;
+  searchProject(s);
+}
+async function projectTurn(s,useModel){
+  const hits=s.kb?.hits;
+  if(!hits?.length)return;
+  if(useModel&&(!local||!ai)){openHelp();return}
+  const a=getTurn(),r=s.rounds[s.q];
+  if((a.text.trim()||a.note?.trim()||a.followups?.length)&&!confirm('替换本题并清空本题的作答和补充？'))return;
+  const id=++seq;
+  try{
+    if(useModel)toast('正在依据项目资料出题…');
+    const res=useModel?await request('/api/agent',{mode:'question',skill:r.name,job:r.jd.slice(0,600),sources:hits.map(h=>h.body)}):
+      {source:1,output:'结合下方原文，这段实现解决什么问题？你会用哪组输入验证它？',trace:['规则出题','NoteTrace 检索']};
+    if(id!==seq)return;
+    const source=hits[res.source-1];
+    if(!source)throw Error('未能核对引用，保留原题。');
+    s.kb.open=false;
+    s.answers.set(r.id,{text:'',custom:{...res,source}});
+    draw();
+  }catch(e){if(id===seq)toast(e.message)}
+}
 function interview(){
   const s=state,r=s.rounds[s.q],a=getTurn(),done=[...s.answers.values()].filter(v=>v.feedback).length;
   const question=E.guide(r)[0];
@@ -145,6 +192,7 @@ function interview(){
   return '<div class="grid work">'+left+'<section class="card pad"><div class="between">'+tag(r.level,r.name)+'<small>第 '+(s.q+1)+' 题</small></div>'+
     '<p class="question">'+html(a.custom?.output||question)+'</p>'+
     (a.custom?'<small>'+(a.custom.trace.includes('规则出题')?'规则出题':'本机模型出题')+' · '+html(a.custom.trace.join(' → '))+'</small>':'<button data-act="question" class="link">'+icon('spark')+'本机模型定制题目</button>')+
+    projectPanel(s,r,a)+
     '<details><summary>岗位原文和答题思路</summary><blockquote>'+html(r.jd)+'</blockquote><p>'+html(E.guide(r)[1])+'</p></details>'+
     '<label for="answer">你的回答</label><textarea id="answer" maxlength="3000" placeholder="说清场景、你做的事、验证方法，以及还没解决的限制。">'+html(a.text)+'</textarea>'+
     '<div class="actions"><button class="primary" data-act="review">检查回答</button>'+ask+'<button class="link" data-act="next">'+(s.q===s.rounds.length-1?'本轮复盘':'下一题')+icon('arrow')+'</button></div>'+
@@ -202,6 +250,7 @@ function reportText(){
     out.push('### '+v.name,a?.custom?.output||E.guide(v)[0],a?.text||'未作答',E.guide(v)[1]);
     for(const [i,item] of (a?.followups||[]).entries())out.push('第 '+(i+1)+' 次补充 · '+item.focus,item.question,'补充回答：'+item.reply);
     if(a?.followups?.length&&a.feedback)out.push(progressText(a));
+    if(a?.custom?.source)out.push('项目依据 · '+a.custom.source.ref,a.custom.source.body);
     if(a?.ai?.output)out.push('下一条追问（待核实）：'+a.ai.output);
     else if(a?.feedback)out.push(a.feedback.follow);
     if(a?.note?.trim())out.push('补充草稿：'+a.note.trim());
@@ -249,7 +298,10 @@ async function agent(mode,button){
 }
 function action(key,b){
   const s=state;
-  if(key==='input')openInputs();
+  if(key==='samplekb')loadProject(s,'NoteTrace/search.js',window.NoteTrace.demo,'BM25');
+  else if(key==='findkb')searchProject(s);
+  else if(key==='readkb'||key==='askkb')projectTurn(s,key==='askkb');
+  else if(key==='input')openInputs();
   else if(key==='export')$('exports').showModal();
   else if(key==='polish'){
     if(!s.focus.evidence.length){openInputs();$('err').textContent='请补充与该要求相关的真实经历后重新分析。';return}
@@ -313,7 +365,21 @@ document.addEventListener('click',e=>{
   if(d.line!==undefined){seq++;s.line=+d.line;draw()}
   if(d.question!==undefined){seq++;s.completed=false;s.q=+d.question;draw()}
 });
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='kbfile')return;
+  const f=e.target.files[0],s=state,query=$('kbquery').value,id=++seq;
+  if(!f)return;
+  if(f.size>262144||!(/\.(md|txt|py|js|ts)$/i.test(f.name))){toast('请使用 256 KB 以内的文本或源码。');return}
+  try{
+    const raw=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+    if(id===seq)loadProject(s,f.name,raw,query);
+  }catch{toast('文件读取失败，请使用 UTF-8 编码。')}
+});
 document.addEventListener('input',e=>{
+  if(e.target.id==='kbquery'){
+    seq++;$('kbresults').textContent='';
+    if(state.kb)Object.assign(state.kb,{query:e.target.value,hits:[],result:''});
+  }
   if(e.target.id==='draft'){state.drafts.set(state.line,e.target.value);if(state.chosen.delete(state.line)){document.querySelector('.queue .current small').textContent='第 '+state.line+' 行';document.querySelector('.work aside small').textContent='已采纳 '+state.chosen.size+' 条 · 共 '+sourceLines().length+' 条关联原文'}checkDraft()}
   if(e.target.id==='supplement'){getTurn().note=e.target.value;seq++}
   if(e.target.id==='answer'){

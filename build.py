@@ -7,7 +7,7 @@ base=Path(__file__).resolve().parent
 def build():
     text=(base/"index.html").read_text(encoding="utf8")
     text=text.replace('<link rel="stylesheet" href="style.css">','<style>'+(base/'style.css').read_text(encoding='utf8')+'</style>')
-    for f in ('engine.js','app.js'):
+    for f in ('notetrace.js','engine.js','app.js'):
         text=text.replace(f'<script src="{f}"></script>','<script>'+(base/f).read_text(encoding='utf8')+'</script>')
     return text.replace("const local=location.origin==='http://127.0.0.1:8787';","const local=false;")
 
