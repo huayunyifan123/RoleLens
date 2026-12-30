@@ -9,6 +9,8 @@ Local-first résumé review and interview practice. Trace each skill to source l
 
 ## 用 NoteTrace 练项目面试
 
+[安装可选的 BGE 中文语义检索与 Reranker](SEMANTIC.md)。
+
 进入「模拟面试」，展开「项目知识库 · NoteTrace」，点「试用 BM25 源码」查看真实检索实现。也可以导入单个 UTF-8 项目文件（MD、TXT、PY、JS、TS，最大 256 KB），输入技能或技术词，再点「检索原文」。本题默认使用当前岗位技能作为检索词。
 
 默认使用 [BM25 与向量混合检索](RETRIEVAL.md)，可切换单路查看结果。运行 `node evaluate.js --details` 对照三种排序方式。

@@ -129,6 +129,7 @@ function projectPanel(s,r,a){
     '<label for="kbfile">导入项目文件（UTF-8，最多 256 KB）</label><input id="kbfile" type="file" style="max-width:100%" accept=".md,.txt,.py,.js,.ts">'+
     Hybrid.selector(k?.mode)+'<p>'+html(k?.name||'未加载文件')+'</p><label for="kbquery">检索词</label><input id="kbquery" maxlength="80" value="'+html(k?.query??r.name)+'">'+
     '<div class="actions"><button class="outline" data-act="samplekb">试用 BM25 源码</button><button class="primary" data-act="findkb">检索原文</button></div>'+
+    (local&&k?'<button class="outline" data-act="deepkb">语义检索与重排</button><small> 本机 BGE · 需先按 SEMANTIC.md 准备模型，最多 256 段。</small>':'')+
     '<div id="kbresults" aria-live="polite">'+(k?.result||'')+'</div></details>';
 }
 function searchProject(s){
@@ -138,6 +139,26 @@ function searchProject(s){
   k.open=true;k.query=$('kbquery').value.trim();
   k.mode=$('ranking').value;
   k.hits=k.search(k.query,3,k.mode).map(h=>({body:h.body,ref:h.name+' · '+h.title+' L'+h.start+'–'+h.end+' · '+Hybrid.modes[k.mode]+' · '+Hybrid.explain(h)}));
+  renderProject(k);
+}
+async function semanticProject(s){
+  const k=s.kb,query=$('kbquery').value.trim();
+  if(!query||k.parts.length>256){toast('请输入查询，资料不能超过 256 段。');return}
+  const id=++seq;
+  k.query=query;k.hits=[];k.result='';
+  $('kbresults').textContent='本机 BGE 正在编码和重排…';
+  try{
+    const {hits}=await request('/api/semantic',{query,docs:k.parts.map(p=>p.title.slice(0,160)+' '+p.body)});
+    if(id!==seq)return;
+    k.hits=hits.map(h=>{
+      const p=k.parts[h.id];
+      return {body:p.body,ref:p.name+' · '+p.title+' L'+p.start+'–'+p.end+
+        ' · BGE '+h.cos.toFixed(3)+' · RRF '+h.rrf.toFixed(5)+' · 重排 '+h.logit.toFixed(2)};
+    });
+    renderProject(k);
+  }catch(e){if(id===seq)$('kbresults').textContent=e.message}
+}
+function renderProject(k){
   k.result=k.hits.length?k.hits.map((h,i)=>'<details><summary>['+(i+1)+'] '+html(h.ref)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+html(h.body)+'</pre></details>').join('')+
     '<div class="actions"><button class="outline" data-act="readkb">用首段练习</button><button class="primary" data-act="askkb">模型依据原文出题</button></div><small>模型仅接收命中的正文片段和岗位信息。替换当前题目后可继续追问。</small>':
     '<p>没有匹配原文。请换一个技术词，当前题目保留。</p>';
@@ -145,7 +166,8 @@ function searchProject(s){
 }
 function loadProject(s,name,raw,query){
   const nt=window.NoteTrace;
-  s.kb={name,search:Hybrid.build(nt,nt.split(name,raw))};
+  const parts=nt.split(name,raw);
+  s.kb={name,parts,search:Hybrid.build(nt,parts)};
   $('kbquery').value=query;
   searchProject(s);
 }
@@ -300,6 +322,7 @@ async function agent(mode,button){
 function action(key,b){
   const s=state;
   if(key==='samplekb')loadProject(s,'NoteTrace/search.js',window.NoteTrace.demo,'BM25');
+  else if(key==='deepkb')semanticProject(s);
   else if(key==='findkb')searchProject(s);
   else if(key==='readkb'||key==='askkb')projectTurn(s,key==='askkb');
   else if(key==='input')openInputs();

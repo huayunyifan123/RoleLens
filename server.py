@@ -89,13 +89,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(True):
             return self.send(403,{"error":"请在指定的本机地址访问。"})
-        if self.path not in ("/api/agent","/api/parse"):
+        if self.path not in ("/api/agent","/api/parse","/api/semantic"):
             return self.send(404,{})
         try:
             n=int(self.headers.get("Content-Length","0"))
         except ValueError:
             return self.send(400,{})
-        if not 0<n<=(6_700_000 if self.path=="/api/parse" else 50000):
+        if not 0<n<=(6_700_000 if self.path in ("/api/parse","/api/semantic") else 50000):
             return self.send(413,{"error":"请求体大小不符合要求。"})
         if not SLOTS.acquire(blocking=False):
             return self.send(429,{"error":"正在处理其他请求，请稍后重试。"})
@@ -107,6 +107,14 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError()
             except (ValueError,RecursionError):
                 return self.send(400,{"error":"请求格式错误。"})
+            if self.path=="/api/semantic":
+                import semantic
+                try:
+                    return self.send(200,{"hits":semantic.search(data.get("query"),data.get("docs"))[:3]})
+                except ValueError as e:
+                    return self.send(422,{"error":str(e)})
+                except Exception:
+                    return self.send(503,{"error":"语义模型运行失败，请检查本机依赖和缓存。"})
             if self.path=="/api/parse":
                 try:
                     text=extract(data["ext"],base64.b64decode(data["data"],validate=True))
