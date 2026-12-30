@@ -214,8 +214,12 @@ def inference():
             for _ in range(90):
                 if proc.poll() is not None:
                     raise RuntimeError("Ollama 启动失败，请查看 .runtime/ollama.log。")
-                if version():
-                    break
+                try:
+                    if version():
+                        break
+                except TimeoutError:
+                    # The new process can bind before its API is ready.
+                    pass
                 time.sleep(.5)
             else:
                 raise RuntimeError("Ollama 启动超时。")

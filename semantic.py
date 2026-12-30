@@ -14,10 +14,16 @@ LOCK = threading.Lock()
 def models(download=False):
     from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
     options = dict(local_files_only=not download, trust_remote_code=False)
-    return (AutoTokenizer.from_pretrained(ENCODER, **options),
-            AutoModel.from_pretrained(ENCODER, **options).eval(),
-            AutoTokenizer.from_pretrained(RERANKER, **options),
-            AutoModelForSequenceClassification.from_pretrained(RERANKER, **options).eval())
+    encoder, reranker = ENCODER, RERANKER
+    if not download:
+        # Some fast tokenizers query Hub metadata even with local_files_only.
+        from huggingface_hub import snapshot_download
+        encoder = snapshot_download(ENCODER, local_files_only=True)
+        reranker = snapshot_download(RERANKER, local_files_only=True)
+    return (AutoTokenizer.from_pretrained(encoder, **options),
+            AutoModel.from_pretrained(encoder, **options).eval(),
+            AutoTokenizer.from_pretrained(reranker, **options),
+            AutoModelForSequenceClassification.from_pretrained(reranker, **options).eval())
 
 
 def encode(texts):
