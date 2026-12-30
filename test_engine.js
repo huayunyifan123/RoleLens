@@ -85,3 +85,29 @@ test('required and preferred on the same line',()=>{
   const items=e.analyze('了解 Docker','Python 必备，Docker 优先，无需 Java').items;
   a.deepEqual(items.map(x=>[x.name,x.extra]),[['Python',false],['Docker',true]]);
 });
+
+test('recognize tools in quality engineering and local inference jobs',()=>{
+  const cv='用 Playwright 验证文档导出。用 JSON Schema 约束模型结果。';
+  const r=e.analyze(cv,'Playwright、json-schema 和 Selenium');
+  a.deepEqual(r.items.map(v=>[v.name,v.level]),[['Playwright',2],['Selenium',0],['JSON Schema',2]]);
+  a.ok(e.guide(r.items[0])[0].includes('导出'));
+});
+test('skill list headings must not count as implementation',()=>{
+  for(const line of ['应用开发　JavaScript、SQLite','后端开发：JavaScript、Git','开发语言 | JavaScript']){
+    a.equal(row(line,'JavaScript').level,1);
+  }
+  a.equal(row('应用开发：用 JavaScript 实现页面交互','JavaScript').level,2);
+  a.equal(row('使用 JavaScript 开发交互页面','JavaScript').level,2);
+});
+
+test('JS short form must not pick up unrelated dotted suffixes',()=>{
+  for(const runtime of ['Node.js','React.js','Vue.js']){
+    a.equal(row('用 '+runtime+' 构建服务','JavaScript').level,0);
+  }
+  a.equal(row('用 JS 实现分页','JavaScript').level,2);
+});
+test('service start and persistence are actions, link captions are not',()=>{
+  a.equal(row('在 GitHub Actions 启动 FastAPI','FastAPI').level,2);
+  a.equal(row('用 SQLite 保存对话','SQLite').level,2);
+  a.equal(row('Ollama / 联调记录','Ollama').level,1);
+});
