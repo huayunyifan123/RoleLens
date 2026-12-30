@@ -1,0 +1,60 @@
+name: Windows local AI
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'RoleLens-AI.cmd'
+      - 'package_windows.py'
+      - 'local_ai.py'
+      - 'test_local_ai.py'
+      - 'agents.py'
+      - 'server.py'
+      - 'test_live.py'
+      - 'requirements.txt'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build and unpack the Windows distribution
+        run: |
+          python -X utf8 package_windows.py
+          Expand-Archive RoleLens-Windows.zip -DestinationPath '中文 测试'
+      - name: Check the extracted package
+        working-directory: '中文 测试/RoleLens-Windows'
+        run: |
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -m unittest -v test_agents test_local_ai
+      - name: Install portable Ollama and run three live tasks
+        working-directory: '中文 测试/RoleLens-Windows'
+        run: |
+          .\RoleLens-AI.cmd --setup-test
+          if ($LASTEXITCODE) {
+            if (Test-Path .runtime/live-error.txt) {
+              Get-Content .runtime/live-error.txt -Encoding utf8 -Tail 12
+            }
+            throw 'RoleLens setup or inference failed'
+          }
+          if (!(Test-Path .runtime/ollama-*/ollama.exe)) { throw 'Portable install missing' }
+          $report = Get-Content .runtime/last-success.json -Raw -Encoding utf8
+          $data = $report | ConvertFrom-Json
+          if ($data.results.Count -ne 3) { throw 'Incomplete report' }
+          @('### Windows local inference', '', '~~~json', $report, '~~~') |
+            Add-Content $env:GITHUB_STEP_SUMMARY -Encoding utf8
+      - uses: actions/upload-artifact@v6
+        with:
+          name: RoleLens-Windows
+          path: RoleLens-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
