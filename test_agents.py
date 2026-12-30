@@ -16,6 +16,16 @@ def context(**updates):
 
 
 class AgentTests(unittest.TestCase):
+    def test_outline_distinguishes_problem_and_investigation(self):
+        symptom = "同事的电脑上遇到容器无法启动的问题。"
+        reply = "我对比两台电脑的端口映射，并检查了容器日志。"
+        def missing(text):
+            c = agents.Context.parse(context(answer=text))
+            return agents.answer_outline(c)["未检测到的结构提示词"]
+        self.assertIn("操作", missing(symptom))
+        self.assertNotIn("操作", missing(reply))
+        self.assertNotIn("验证", missing(reply))
+
     def test_router(self):
         calls=[]
         def reply(prompt, payload, schema=None):

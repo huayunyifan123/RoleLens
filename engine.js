@@ -20,7 +20,11 @@
     return {name:group[0],aliases:group.map(norm),re:new RegExp(expr.join('|'),'u')};
   }
   const dict=groups.map(compile);
-  const action=/开发|编写|搭建|构建|实现|重构|测试了|维护|接入|约束|限制模型|启动|持久化|保存|召回|融合|联调(?!记录)|部署|导入|解析|调优|排查|优化|设计|验证|集成|迁移|基于|上线|修复|封装|built|implemented|tested|developed|deployed|created|wrote|improved|integrated/i;
+  // An incident report alone gives no evidence that the candidate acted on it.
+  function withoutStartupSymptoms(text) {
+    return text.replace(/(?:无法|不能|未能|没能|没法|未成功|未)(?:正常|成功)?启动|启动(?:不了|不起来|失败|报错|异常|出错)/g,' ');
+  }
+  const action=/我(?:先|又|还|再|随后|分别)?(?:检查|对比|查看|核对|断言|复现)|开发|编写|搭建|构建|实现|重构|测试了|维护|接入|约束|限制模型|启动|持久化|保存|召回|融合|联调(?!记录)|部署|导入|解析|调优|排查|优化|设计|验证|集成|迁移|基于|上线|修复|封装|built|implemented|tested|developed|deployed|created|wrote|improved|integrated/i;
   const weak=/了解|在学|正在学习|只学|入门|学习计划|学习中|接触过|基础概念|计划|拟用|会使用|希望|准备学习|将学习|打算|learning|plan to|familiar with/i;
   const neg=/不会|没用过|没做过|未使用|未实践|未做过|没使用|未接触|未掌握|不熟悉|不具备|缺乏|尚未|从未|没有使用|没有.{0,8}经验|\bno experience|\bnever used|\bnot familiar|\b(?:have )?not (?:used|worked with)|\bno (?:prior )?experience/i;
   const optional=/加分|优先|可选|非必需|plus\b|bonus|preferred|nice to have/i;
@@ -71,7 +75,7 @@
           if(neg.test(clause)||/没有使用|从未使用|未使用/.test(part.slice(0,m.index).split(/,|但|而/).pop()))continue;
           // A section label such as 应用开发 before a skill list is not a project action.
           const narrative=part.replace(/^\s*(?:应用开发|前端开发|后端开发|全栈开发|软件开发|移动开发|系统开发|开发技能|开发工具|开发语言|开发环境|开发框架|开发技术|开发平台|开发栈|开发基础)(?:\s*[:|]|\s+)/u,'');
-          const strong=action.test(narrative)&&!weak.test(part)&&!neg.test(part)&&!/(?:求职意向|意向岗位|求职方向)/.test(part);
+          const strong=action.test(withoutStartupSymptoms(narrative))&&!weak.test(part)&&!neg.test(part)&&!/(?:求职意向|意向岗位|求职方向)/.test(part);
           level=Math.max(level,strong?2:1);
         }
         if(level)evidence.push({no:l.no,text:l.text,level});
@@ -116,12 +120,13 @@
     return [...new Set(order.filter(Boolean))].slice(0,5);
   }
   function coach(answer,r) {
+    const steps=withoutStartupSymptoms(answer);
     const points=[
       ['场景','说明当时要解决的具体问题。',/因为|为了|遇到|当时|项目|问题|目标|场景|用户|输入|需求|任务/],
       ['行动','补充你亲手做过的一步和选择理由。',action],
       ['验证','补上检查方式、对照组或一个真实结果。',/对比|测试|通过|验证|结果|复现|检查|失败|命中|评测|断言|基准/],
       ['边界','指出局限或失败时的处理方式。',/如果|但是|局限|限制|风险|异常|不过|回退|不足|缺点|仍会|可能|边界/]
-    ].map(([name,hint,re])=>({name,hint,seen:re.test(answer)}));
+    ].map(([name,hint,re])=>({name,hint,seen:re.test(name==='行动'||name==='验证'?steps:answer)}));
     return {points,follow:points.find(v=>!v.seen)?.hint||'如果换一种输入，这个结论还成立吗？请举一个反例。',guide:guide(r)[1]};
   }
   // Keep the full history in the page. The model sees one answer, one prompt
@@ -151,7 +156,7 @@
     const added=nums(after).filter(t=>!nums(before).includes(t));
     const newSkills=dict.filter(k=>k.re.test(norm(after))&&!k.re.test(norm(before))).map(k=>k.name);
     const risk=[...new Set([...added,...newSkills])];
-    if((weak.test(before)||neg.test(before))&&action.test(after))risk.push('经验程度变化');
+    if((weak.test(before)||neg.test(before))&&action.test(withoutStartupSymptoms(after)))risk.push('经验程度变化');
     return risk;
   }
   const api={analyze,guide,coach,reviewTurn,practiceContext,advice,plan,warnings,sample,levels};

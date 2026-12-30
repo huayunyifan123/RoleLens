@@ -143,3 +143,19 @@ test('removing a reply also removes its signals and reopens the direction',()=>{
   a.deepEqual(after.gained,[]);
   a.equal(after.focus,'操作');
 });
+test('a container startup symptom alone does not count as an action or verification',()=>{
+  for(const symptom of ['无法启动','不能正常启动','未能启动','启动失败','启动不了','启动报错']){
+    const line='同事的电脑上遇到 Docker 容器'+symptom+'的问题。';
+    a.equal(row(line,'Docker').level,1,line);
+    const review=e.reviewTurn({text:line},report.items[0]);
+    a.equal(review.focus,'操作',line);
+    a.deepEqual(review.points.slice(1,3).map(p=>p.seen),[false,false]);
+  }
+});
+test('a troubleshooting step still counts alongside the symptom',()=>{
+  const text='同事的电脑上遇到 Docker 容器无法启动的问题。';
+  const turn={text,followups:[{focus:'操作',reply:'我对比两台电脑的端口映射，并检查了容器日志。'}]};
+  a.deepEqual(e.reviewTurn(turn,report.items[0]).gained,['行动','验证']);
+  a.equal(row('排查 Docker 启动失败的问题','Docker').level,2);
+  a.equal(row('我在本机启动 Docker 服务','Docker').level,2);
+});

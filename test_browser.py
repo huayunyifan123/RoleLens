@@ -120,9 +120,10 @@ with sync_playwright() as api:
     page.goto(Path("RoleLens.html").resolve().as_uri())
     assert page.locator(".ring").inner_text()=="64%"
     page.click("#start")
-    page.fill("#answer","用户需要接口。")
+    page.fill("#answer","同事的电脑上遇到容器无法启动的问题。")
     page.click('[data-act="review"]')
-    page.fill("#supplement","我编写测试并验证结果。")
+    assert "操作" in page.inner_text('label[for="supplement"]')
+    page.fill("#supplement","我对比两台电脑的端口映射，并检查了容器日志。")
     page.click('[data-act="record"]')
     assert "比初答多提到行动、验证" in page.inner_text(".feedback")
     page.click('[data-act="question"]')
