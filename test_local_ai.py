@@ -169,6 +169,18 @@ class StateTests(unittest.TestCase):
         install.assert_not_called()
         pull.assert_not_called()
 
+    def test_no_success_for_missing_or_repeated_second_turn(self):
+        for second in [{}, {"focus":"验证", "model":ai.MODEL, "trace":["原句核对"]}]:
+            with ai.scratch_dir(Path.cwd()) as temp, patch.object(ai, "CACHE", temp), \
+                 patch.object(ai, "endpoint", return_value={"models":[{"name":ai.MODEL}]}), \
+                 patch.object(ai.subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()):
+                run.return_value.returncode = 0
+                row = {"model":ai.MODEL, "focus":"验证", "next_turn":second}
+                run.return_value.stdout = (json.dumps(row)+"\n") * 3
+                with self.assertRaisesRegex(RuntimeError, "第二轮"):
+                    ai.verify()
+                self.assertFalse((temp/"last-success.json").exists())
+
     def test_no_success_without_resident_model(self):
         with ai.scratch_dir(Path.cwd()) as temp,patch.object(ai,"CACHE",Path(temp)), \
              patch.object(ai,"endpoint",return_value={"models":[]}),patch.object(ai.subprocess,"run") as run:

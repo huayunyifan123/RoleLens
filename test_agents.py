@@ -43,6 +43,43 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(result["output"],agents.FOLLOW_UPS["验证"])
             self.assertIn("规则追问",result["trace"])
 
+    def test_second_turn_only_quotes_new_answer_and_excludes_used_focus(self):
+        def choose(prompt, data, schema):
+            if "tool" in schema["properties"]:
+                return '{"tool":"outline"}'
+            choices = schema["properties"]["focus"]["enum"]
+            self.assertEqual(data["方向"], choices)
+            self.assertNotIn("验证", choices)
+            self.assertEqual(data["可追问的原文编号"], {"1":"我对比了响应状态码。"})
+            return '{"source":"1","focus":"局限"}'
+        result = agents.run(context(question=agents.FOLLOW_UPS["验证"],
+                                    answer="我对比了响应状态码。", used_focus=["验证"]), choose)
+        self.assertIn("「我对比了响应状态码。」", result["output"])
+        self.assertEqual(result["focus"], "局限")
+        self.assertEqual(result["follow"], agents.FOLLOW_UPS["局限"])
+
+    def test_focus_retry_does_not_repeat_or_copy_model_text(self):
+        for reply in ['{"source":"1","focus":"验证"}', '{"source":"1","focus":"转账"}', 'invalid']:
+            answers = iter(['{"tool":"guide"}', reply])
+            result = agents.run(context(used_focus=["验证","场景","操作","局限"]), lambda *_: next(answers))
+            self.assertIn("规则追问", result["trace"])
+            self.assertEqual(result["focus"], "取舍")
+            self.assertEqual(result["output"], agents.FOLLOW_UPS["取舍"])
+
+    def test_invalid_or_finished_round_fails_before_inference(self):
+        for used in [None, "场景", {}, ["场景","场景"], ["自定义指令"], [1], [[]], list(agents.FOLLOW_UPS)]:
+            with self.subTest(used=used), self.assertRaises(ValueError):
+                agents.run(context(used_focus=used), lambda *_: self.fail("unexpected generation"))
+
+    def test_all_five_focus_choices_are_distinct(self):
+        used = []
+        while len(used) < 5:
+            replies = iter(['{"tool":"guide"}', '{"source":"1","focus":"验证"}'])
+            result = agents.run(context(used_focus=used), lambda *_: next(replies))
+            self.assertNotIn(result["focus"], used)
+            used.append(result["focus"])
+        self.assertEqual(set(used), set(agents.FOLLOW_UPS))
+
     def test_excerpt_limits_and_masks(self):
         def choose(prompt,data,schema):
             if "tool" in schema["properties"]:

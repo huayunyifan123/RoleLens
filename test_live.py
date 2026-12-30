@@ -13,7 +13,6 @@ def request(data):
         body=json.load(response)
         assert response.status==200,body
         assert body["output"] and body["trace"][-1]=="输出检查",body
-        print(json.dumps(body,ensure_ascii=False),flush=True)
         return body
     finally:
         conn.close()
@@ -29,8 +28,17 @@ if __name__=="__main__":
     assert f["trace"][0]=="模型规划" and f["trace"][1] in ("outline","guide","evidence")
     assert "原句核对" in f["trace"] and "「我测试了上传空文件的情况。」" in f["output"]
     assert "文件夹" not in f["output"]
+    reply = "我断言接口返回状态码 400。"
+    second = request(dict(args, mode="feedback", question=f["follow"],
+                          answer=reply, used_focus=[f["focus"]]))
+    assert "原句核对" in second["trace"] and "「"+reply+"」" in second["output"], second
+    assert "空文件" not in second["output"] and second["focus"] != f["focus"], second
+    assert second["follow"] != f["follow"] and second["model"] == f["model"], second
+    f["next_turn"] = second
     w=request(dict(args,mode="rewrite"))
     assert w["trace"][1]=="evidence"
     assert "Python" in w["output"] and "测试" in w["output"] and not repeated_action(w["output"])
     assert "上传" in q["output"] or "测试" in q["output"] or "Python" in q["output"]
     assert "？" in f["output"] or "?" in f["output"]
+    for task in (q, f, w):
+        print(json.dumps(task, ensure_ascii=False), flush=True)

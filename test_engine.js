@@ -111,3 +111,35 @@ test('service start and persistence are actions, link captions are not',()=>{
   a.equal(row('用 SQLite 保存对话','SQLite').level,2);
   a.equal(row('Ollama / 联调记录','Ollama').level,1);
 });
+test('a saved reply updates feedback without including the prompt',()=>{
+  const turn={text:'用户提出需求。',followups:[{focus:'操作',question:'测试失败风险？',reply:'我编写了接口。'}]};
+  const result=e.reviewTurn(turn,report.items[0]);
+  a.deepEqual(result.gained,['行动']);
+  a.equal(result.focus,'验证');
+  a.deepEqual(result.points.map(p=>p.seen),[true,true,false,false]);
+});
+test('only the newest answer and its prompt enter a follow-up request',()=>{
+  const turn={text:'旧回答',followups:[]};
+  a.deepEqual(e.practiceContext(turn,'初始问题'),{answer:'旧回答',question:'初始问题',used_focus:[]});
+  turn.followups.push({focus:'验证',question:'旧问题',reply:'旧回复'},
+                      {focus:'局限',question:'新问题',reply:'新回复'});
+  a.deepEqual(e.practiceContext(turn,'初始问题'),{answer:'新回复',question:'新问题',used_focus:['验证','局限']});
+});
+test('offline mixed practice ends after five different directions',()=>{
+  const turn={text:'用户提出需求。',followups:[{focus:'取舍',question:'为什么？',reply:'速度'}]};
+  for(let i=0;i<4;i++){
+    const {focus,follow}=e.reviewTurn(turn,report.items[0]);
+    a.ok(focus);
+    turn.followups.push({focus,question:follow,reply:'还不确定'});
+  }
+  a.equal(new Set(turn.followups.map(x=>x.focus)).size,5);
+  a.equal(e.reviewTurn(turn,report.items[0]).focus,null);
+});
+test('removing a reply also removes its signals and reopens the direction',()=>{
+  const turn={text:'用户提出需求。',followups:[{focus:'操作',question:'做过什么？',reply:'编写测试'}]};
+  a.deepEqual(e.reviewTurn(turn,report.items[0]).gained,['行动','验证']);
+  turn.followups.pop();
+  const after=e.reviewTurn(turn,report.items[0]);
+  a.deepEqual(after.gained,[]);
+  a.equal(after.focus,'操作');
+});

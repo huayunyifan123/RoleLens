@@ -124,6 +124,28 @@
     ].map(([name,hint,re])=>({name,hint,seen:re.test(answer)}));
     return {points,follow:points.find(v=>!v.seen)?.hint||'如果换一种输入，这个结论还成立吗？请举一个反例。',guide:guide(r)[1]};
   }
+  // Keep the full history in the page. The model sees one answer, one prompt
+  // and a small list of directions already practised on this question.
+  function practiceContext(turn,question) {
+    const rows=turn.followups||[],last=rows.at(-1);
+    return {question:last?.question||question,answer:last?.reply||turn.text,
+      used_focus:rows.map(row=>row.focus)};
+  }
+  function reviewTurn(turn,r) {
+    const rows=turn.followups||[],used=rows.map(row=>row.focus);
+    const first=coach(turn.text,r);
+    const combined=coach([turn.text,...rows.map(row=>row.reply)].join('\n'),r);
+    const gained=combined.points.filter((point,i)=>point.seen&&!first.points[i].seen).map(p=>p.name);
+    const directions=['场景','操作','验证','局限'];
+    const prompts=combined.points.map((point,i)=>({
+      focus:directions[i],follow:point.hint,seen:point.seen
+    }));
+    prompts.push({focus:'取舍',follow:'还有哪种可行方案？你为什么选择了当前做法？',seen:false});
+    const remaining=prompts.filter(p=>!used.includes(p.focus));
+    const next=remaining.find(p=>!p.seen)||remaining[0];
+    return {...combined,gained,focus:next?.focus||null,
+      follow:next?.follow||'本题已练完五个方向，可以进入下一题或复盘。'};
+  }
   function warnings(before,after) {
     const nums=s=>norm(s).match(/\d+(?:\.\d+)?%?/g)||[];
     const added=nums(after).filter(t=>!nums(before).includes(t));
@@ -132,7 +154,7 @@
     if((weak.test(before)||neg.test(before))&&action.test(after))risk.push('经验程度变化');
     return risk;
   }
-  const api={analyze,guide,coach,advice,plan,warnings,sample,levels};
+  const api={analyze,guide,coach,reviewTurn,practiceContext,advice,plan,warnings,sample,levels};
   if(typeof module!=='undefined')module.exports=api;
   else root.RoleLens=api;
 })(globalThis);

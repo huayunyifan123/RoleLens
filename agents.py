@@ -139,7 +139,18 @@ FOLLOW_UPS = {
 }
 
 
-def coach(c, payload, generate, trace):
+def remaining_focus(used):
+    if (not isinstance(used, list) or len(used) > len(FOLLOW_UPS)
+            or any(not isinstance(item, str) or item not in FOLLOW_UPS for item in used)
+            or len(set(used)) != len(used)):
+        raise ValueError("追问记录无效，请重新检查回答。")
+    available = [name for name in FOLLOW_UPS if name not in used]
+    if not available:
+        raise ValueError("本题五个方向已练完，请进入下一题或复盘。")
+    return available
+
+
+def coach(c, payload, generate, trace, available):
     # Never allow model-supplied quotations or arbitrary instructions into the feedback.
     # Use short IDs rather than embedding user input in the decoding schema.
     parts = [x.strip() for x in re.split(r"(?<=[。！？!?；\n])", c.answer) if x.strip()]
@@ -157,11 +168,11 @@ def coach(c, payload, generate, trace):
         "type":"object",
         "properties":{
             "source":{"type":"string","enum":list(quotes)},
-            "focus":{"type":"string","enum":list(FOLLOW_UPS)}
+            "focus":{"type":"string","enum":available}
         },
         "required":["source","focus"],"additionalProperties":False
     }
-    request = {**payload,"可追问的原文编号":quotes,"方向":list(FOLLOW_UPS)}
+    request = {**payload,"可追问的原文编号":quotes,"方向":available}
     raw = generate(INSTRUCTIONS["feedback"]+POLICY,request,schema)
     try:
         decision = json.loads(raw)
@@ -169,12 +180,15 @@ def coach(c, payload, generate, trace):
             raise ValueError()
         quote = quotes[decision["source"]]
         focus = decision["focus"]
+        if focus not in available:
+            raise ValueError()
         follow = FOLLOW_UPS[focus]
         trace.append("原句核对")
     except (KeyError, TypeError, ValueError):
         trace.append("规则追问")
-        return FOLLOW_UPS["验证"]
-    return f"你的原话「{quote}」\n追问 · {focus}\n{follow}"
+        focus = "验证" if "验证" in available else available[0]
+        return FOLLOW_UPS[focus], focus
+    return f"你的原话「{quote}」\n追问 · {focus}\n{follow}", focus
 
 
 # Accept discussion about code, but do not ask candidates to hand it over.
@@ -236,6 +250,8 @@ def run(data, generate=chat):
         raise ValueError("请先填写回答。")
     if mode=="rewrite" and not c.evidence:
         raise ValueError("没有可改写的原文。")
+    if mode == "feedback":
+        available = remaining_focus(data.get("used_focus", []))
     choice, route = plan(mode,c,generate)
     payload = TOOLS[choice](c)
     trace = [route, choice]
@@ -248,7 +264,7 @@ def run(data, generate=chat):
         else:
             payload.update({"当前问题":c.question})
     if mode=="feedback":
-        result = coach(c,payload,generate,trace)
+        result, focus = coach(c,payload,generate,trace,available)
     else:
         result = generate(INSTRUCTIONS[mode]+POLICY, payload)
     validate_text(result)
@@ -266,4 +282,7 @@ def run(data, generate=chat):
                 result=c.evidence
         if result==c.evidence:
             trace.append("保留原句")
-    return {"output":mask(result), "trace":trace+[mode,"输出检查"], "model":MODEL}
+    response = {"output":mask(result), "trace":trace+[mode,"输出检查"], "model":MODEL}
+    if mode == "feedback":
+        response.update(focus=focus, follow=FOLLOW_UPS[focus])
+    return response

@@ -95,7 +95,8 @@ function agentBox(a,rewrite=false){
   if(a.error)return '<div class="suggest">'+html(a.error)+'</div>';
   const warnings=rewrite?E.warnings(currentLine().text,a.output):[];
   const keep=rewrite&&a.trace.includes('保留原句');
-  return '<div class="feedback"><strong>本机模型建议 · 需自行核实</strong><pre>'+html(a.output)+'</pre>'+
+  const label=a.trace.includes('规则追问')?'规则追问':'本机模型建议 · 需自行核实';
+  return '<div class="feedback"><strong>'+label+'</strong><pre>'+html(a.output)+'</pre>'+
     (keep?'<p>建议保留原句。需要更具体时，请手动补充已核实的细节。</p>':rewrite?(warnings.length?'<p class="error">建议中可能新增了 '+html(warnings.join('、'))+'。请对照原文手动校正。</p>':'<button class="link" data-act="usedraft">放入草稿，继续检查</button>'):'')+
     '<details><summary>查看工具调用</summary><small>'+html(a.trace.join(' → '))+'</small></details></div>';
 }
@@ -105,11 +106,19 @@ function getTurn(){
   return s.answers.get(r.id);
 }
 function followups(a){
-  const history=(a.followups||[]).map((row,i)=>'<details><summary>补充回答 '+(i+1)+'</summary><blockquote>'+html(row.question)+'</blockquote><pre>'+html(row.reply)+'</pre><button class="link" data-prune="'+i+'">删除这条补充</button></details>').join('');
-  if(!a.feedback)return history;
-  const box='<label for="supplement">针对上方提示继续作答</label><textarea id="supplement" rows="3" maxlength="1800" placeholder="补充你的做法、实际结果或局限…">'+html(a.note||'')+'</textarea>'+
-    '<button class="outline" data-act="record">保存补充回答</button><small>保存在本轮练习，随复盘报告导出。</small>';
+  const rows=a.followups||[], n=rows.length;
+  const history=rows.map((row,i)=>'<details><summary>补充回答 '+(i+1)+' · '+html(row.focus)+'</summary><blockquote>'+html(row.question)+'</blockquote><pre>'+html(row.reply)+'</pre><button class="link" data-prune="'+i+'">删除这条补充</button></details>').join('');
+  if(!a.feedback)return '<div class="answer-history">'+history+'</div>';
+  const active=a.ai||a.feedback;
+  const box=n>=5?'':'<label for="supplement">第 '+(n+1)+' 次补充 · '+html(active.focus)+'</label><textarea id="supplement" rows="3" maxlength="1800" placeholder="补充你的做法、实际结果或局限…">'+html(a.note||'')+'</textarea>'+
+    '<button class="outline" data-act="record">保存补充回答</button><small>保存后更新结构反馈。每题最多补充 5 次，刷新前请导出。</small>';
   return '<div class="follow">'+box+history+'</div>';
+}
+function progressText(a){
+  const n=a.followups?.length||0;
+  if(!n||!a.feedback)return '';
+  const gained=a.feedback.gained;
+  return '已补充 '+n+' / 5 次 · '+(gained.length?'比初答多提到'+gained.join('、'):'暂未识别出新的结构要点');
 }
 function interview(){
   const s=state,r=s.rounds[s.q],a=getTurn(),done=[...s.answers.values()].filter(v=>v.feedback).length;
@@ -121,16 +130,24 @@ function interview(){
     for(const v of s.answers.values())if(v.feedback)for(const x of v.feedback.points)if(!x.seen)missing.set(x.name,(missing.get(x.name)||0)+1);
     return '<div class="grid work">'+left+'<section class="card pad"><h2>本轮完成 '+done+' / '+s.rounds.length+' 题</h2><p class="muted">检查回答结构，不对录用机会或技术正确性打分。</p>'+
       (done?'<div class="suggest"><h3>建议补充</h3><p>'+([...missing].map(([k,n])=>n+' 题缺少「'+k+'」提示词').join('，')||'结构提示齐全，再检查数据来源和技术细节。')+'</p></div>':'<p>选择左侧题目作答，提交后可查看结构反馈。</p>')+
-      s.rounds.map((v,i)=>'<hr><p><b>'+html(v.name)+'</b></p><p>'+html(s.answers.get(v.id)?.feedback?.follow||'尚未完成')+'</p><button class="link" data-question="'+i+'">回到此题</button>').join('')+
+      s.rounds.map((v,i)=>{
+        const a=s.answers.get(v.id);
+        return '<hr><p><b>'+html(v.name)+'</b></p>'+(a?.followups?.length?'<small>'+html(progressText(a))+'</small>':'')+
+          '<p>'+html(a?.ai?.follow||a?.feedback?.follow||'尚未完成')+'</p><button class="link" data-question="'+i+'">回到此题</button>';
+      }).join('')+
       '<div class="actions"><button class="primary" data-act="export">导出复盘</button><button class="outline" data-act="restart">重新练习</button></div></section></div>';
   }
-  const feedback=a.feedback?'<div class="feedback"><strong>结构反馈</strong><div class="signals">'+a.feedback.points.map(v=>tag(v.seen?2:1,(v.seen?'已提及':'可补充')+' · '+v.name)).join('')+'</div><p>'+html(a.feedback.follow)+'</p><small>按关键词判断，不能代替技术核验。</small></div>':'';
+  const n=a.followups?.length||0;
+  const feedback=a.feedback?'<div class="feedback"><strong>结构反馈</strong><div class="signals">'+a.feedback.points.map(v=>tag(v.seen?2:1,(v.seen?'已提及':'可补充')+' · '+v.name)).join('')+'</div>'+
+    (n?'<p role="status">'+html(progressText(a))+'</p>':'')+
+    (!a.ai?'<p>'+html(a.feedback.follow)+'</p>':'')+'<small>按关键词判断，不能代替技术核验。</small></div>':'';
+  const ask=n>=5?'':'<button class="outline" data-act="feedback">'+(n?'追问最新补充':'模型追问')+'</button>';
   return '<div class="grid work">'+left+'<section class="card pad"><div class="between">'+tag(r.level,r.name)+'<small>第 '+(s.q+1)+' 题</small></div>'+
     '<p class="question">'+html(a.custom?.output||question)+'</p>'+
-    (a.custom?'<small>本机模型出题 · '+html(a.custom.trace.join(' → '))+'</small>':'<button data-act="question" class="link">'+icon('spark')+'本机模型定制题目</button>')+
+    (a.custom?'<small>'+(a.custom.trace.includes('规则出题')?'规则出题':'本机模型出题')+' · '+html(a.custom.trace.join(' → '))+'</small>':'<button data-act="question" class="link">'+icon('spark')+'本机模型定制题目</button>')+
     '<details><summary>岗位原文和答题思路</summary><blockquote>'+html(r.jd)+'</blockquote><p>'+html(E.guide(r)[1])+'</p></details>'+
     '<label for="answer">你的回答</label><textarea id="answer" maxlength="3000" placeholder="说清场景、你做的事、验证方法，以及还没解决的限制。">'+html(a.text)+'</textarea>'+
-    '<div class="actions"><button class="primary" data-act="review">检查回答</button><button class="outline" data-act="feedback">模型追问</button><button class="link" data-act="next">'+(s.q===s.rounds.length-1?'本轮复盘':'下一题')+icon('arrow')+'</button></div>'+
+    '<div class="actions"><button class="primary" data-act="review">检查回答</button>'+ask+'<button class="link" data-act="next">'+(s.q===s.rounds.length-1?'本轮复盘':'下一题')+icon('arrow')+'</button></div>'+
     feedback+agentBox(a.ai)+followups(a)+'</section></div>';
 }
 function openInputs(){
@@ -183,9 +200,10 @@ function reportText(){
   for(const v of s.rounds){
     const a=s.answers.get(v.id);
     out.push('### '+v.name,a?.custom?.output||E.guide(v)[0],a?.text||'未作答',E.guide(v)[1]);
-    if(a?.feedback)out.push(a.feedback.follow);
-    if(a?.ai?.output)out.push('模型建议（待核实）：'+a.ai.output);
-    for(const item of a?.followups||[])out.push('补充问题或提示：'+item.question,'补充回答：'+item.reply);
+    for(const [i,item] of (a?.followups||[]).entries())out.push('第 '+(i+1)+' 次补充 · '+item.focus,item.question,'补充回答：'+item.reply);
+    if(a?.followups?.length&&a.feedback)out.push(progressText(a));
+    if(a?.ai?.output)out.push('下一条追问（待核实）：'+a.ai.output);
+    else if(a?.feedback)out.push(a.feedback.follow);
     if(a?.note?.trim())out.push('补充草稿：'+a.note.trim());
   }
   return out.join('\n\n');
@@ -210,21 +228,23 @@ async function agent(mode,button){
   if(mode==='feedback'&&!a.text.trim()){toast('请先写一段回答。');return}
   if(mode==='question'&&(a.text.trim()||a.followups?.length||a.note?.trim())&&!confirm('换题将清除本题回答和补充记录，继续吗？'))return;
   if(!ai){openHelp();return}
+  const context=mode==='feedback'?E.practiceContext(a,a.custom?.output||E.guide(r)[0]):{};
   const version=++seq;
   button.disabled=true;button.textContent='正在请求本机模型…';
   try{
     const res=await request('/api/agent',{mode,skill:r.name,job:r.jd.slice(0,600),evidence:(l?.text||r.evidence[0]?.text||'').slice(0,1200),
-      question:(a?.custom?.output||E.guide(r)[0]).slice(0,500),answer:mode==='feedback'?a.text:'',hint:E.guide(r)[1]});
+      ...context,hint:E.guide(r)[1]});
     if(version!==seq)return;
     if(l)s.edits.set(l.no,res);
     else if(mode==='question')Object.assign(a,{text:'',feedback:null,ai:null,note:'',followups:[],custom:res});
-    else if(a.note?.trim()){toast('检测到新的补充草稿，已保留原追问。')}
-    else{a.ai=res;a.feedback=E.coach(a.text,r)}
+    else if(!res.focus||!res.follow||context.used_focus.includes(res.focus)){
+      toast('追问记录不匹配，请重新启动最新版 RoleLens 服务。')
+    }else{a.ai=res;a.feedback=E.reviewTurn(a,r)}
   }catch(e){if(version===seq){toast(e.name==='AbortError'?'模型超时。请稍后重试。':e.message);modelStatus()}}
   finally{if(version===seq)draw();
     else if(button.isConnected){
       button.disabled=false;
-      button.textContent={question:'本机模型定制题目',feedback:'模型追问',rewrite:'模型改写建议'}[mode];
+      button.textContent={question:'本机模型定制题目',feedback:a?.followups?.length?'追问最新补充':'模型追问',rewrite:'模型改写建议'}[mode];
     }}
 }
 function action(key,b){
@@ -256,11 +276,16 @@ function action(key,b){
     if(!reply){toast('先补充一段回答。');return}
     a.followups??=[];
     if(a.followups.length>=5){toast('每题最多保存五条补充，请先导出或删除旧记录。');return}
-    a.followups.push({question:a.ai?.output||a.feedback.follow,reply});
-    a.note='';draw();toast('已保存补充回答。');
+    const active=a.ai||a.feedback;
+    if(!active?.focus||a.followups.some(row=>row.focus===active.focus)){toast('请先重新检查回答。');return}
+    seq++;
+    a.followups.push({question:active.follow,focus:active.focus,reply});
+    a.note='';a.ai=null;a.feedback=E.reviewTurn(a,s.rounds[s.q]);
+    draw();toast('补充已保存，结构反馈已更新。');
+    document.querySelector('.feedback').scrollIntoView({block:'nearest'});
   }else if(key==='review'){
     const a=getTurn();if(!a.text.trim()){toast('请先写一段回答。');return}
-    a.feedback=E.coach(a.text,s.rounds[s.q]);draw();document.querySelector('.feedback').scrollIntoView({block:'nearest'});
+    seq++;a.feedback=E.reviewTurn(a,s.rounds[s.q]);draw();document.querySelector('.feedback').scrollIntoView({block:'nearest'});
   }else if(key==='next'||key==='finish'){
     if(key==='next'&&s.q<s.rounds.length-1)s.q++;else s.completed=true;
     goto(2);
@@ -271,7 +296,16 @@ document.addEventListener('click',e=>{
   const d=b.dataset,s=state;
   if('close'in d){b.closest('dialog').close();return}
   if(!s)return;
-  if(d.prune!==undefined&&confirm('删除这条补充回答？')){getTurn().followups.splice(+d.prune,1);draw();return}
+  if(d.prune!==undefined){
+    const a=getTurn();
+    if(a.note?.trim()){toast('请先保存或清空补充草稿。');return}
+    if(confirm('删除这条补充回答并重新计算反馈？')){
+      seq++;a.followups.splice(+d.prune,1);a.ai=null;
+      a.feedback=a.text.trim()?E.reviewTurn(a,s.rounds[s.q]):null;
+      draw();
+    }
+    return;
+  }
   if(d.tab!==undefined)goto(+d.tab);
   if(d.act)action(d.act,b);
   if(d.filter!==undefined){s.filter=+d.filter;if(s.filter!==-1)s.focus=s.report.items.find(v=>v.level===s.filter);draw()}
@@ -281,9 +315,12 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='draft'){state.drafts.set(state.line,e.target.value);if(state.chosen.delete(state.line)){document.querySelector('.queue .current small').textContent='第 '+state.line+' 行';document.querySelector('.work aside small').textContent='已采纳 '+state.chosen.size+' 条 · 共 '+sourceLines().length+' 条关联原文'}checkDraft()}
-  if(e.target.id==='supplement')getTurn().note=e.target.value;
+  if(e.target.id==='supplement'){getTurn().note=e.target.value;seq++}
   if(e.target.id==='answer'){
     const a=getTurn();
+    if(a.note?.trim()){
+      e.target.value=a.text;toast('请先保存或清空补充草稿，再改初答。');return;
+    }
     if(a.feedback){
       const done=[...state.answers.values()].filter(v=>v.feedback).length-1;
       document.querySelector('.work aside .between small').textContent=done+' / '+state.rounds.length;
@@ -292,6 +329,9 @@ document.addEventListener('input',e=>{
     }
     a.text=e.target.value;a.feedback=null;a.ai=null;seq++;
     document.querySelectorAll('.feedback,.follow').forEach(n=>n.remove());
+    if(a.followups?.length&&!document.querySelector('.work section .answer-history')){
+      document.querySelector('.work section').insertAdjacentHTML('beforeend',followups(a));
+    }
   }
 });
 $('save').innerHTML=icon('down')+'导出报告';$('edit').innerHTML=icon('edit')+'编辑资料';

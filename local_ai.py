@@ -293,7 +293,7 @@ def webserver():
 
 
 def verify():
-    print("正在用虚构样例测试出题、追问与改写…",flush=True)
+    print("正在用虚构样例测试出题、两轮追问与改写…",flush=True)
     start=time.monotonic()
     result=subprocess.run([sys.executable,"-X","utf8",str(ROOT/"test_live.py")],
                           cwd=ROOT,timeout=420,check=False,capture_output=True,encoding="utf8")
@@ -305,12 +305,17 @@ def verify():
     item=next((m for m in running if m.get("name")==MODEL or m.get("model")==MODEL),None)
     if len(outputs)!=3 or not item or any(r.get("model")!=MODEL for r in outputs):
         raise RuntimeError("未核实目标模型已在本机加载。")
+    first = outputs[1]
+    second = first.get("next_turn", {})
+    if (second.get("model") != MODEL or not first.get("focus") or not second.get("focus")
+            or second["focus"] == first["focus"] or "原句核对" not in second.get("trace", [])):
+        raise RuntimeError("未核实第二轮追问的模型、原句和方向。")
     vram=item.get("size_vram")
     device="未知" if vram is None else (f"占用显存 {vram/MIB:.0f} MiB" if vram else "CPU")
     record={"time":time.strftime("%Y-%m-%d %H:%M:%S"),"ollama":version(),"model":MODEL,
             "seconds":round(time.monotonic()-start,2),"device":device,"results":outputs}
     (CACHE/"last-success.json").write_text(json.dumps(record,ensure_ascii=False,indent=2),encoding="utf8")
-    print("三项真实推理测试通过",MODEL,device,record["seconds"],"秒",flush=True)
+    print("出题、两轮追问与改写均通过",MODEL,device,record["seconds"],"秒",flush=True)
     return record
 
 
