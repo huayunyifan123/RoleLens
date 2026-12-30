@@ -1,6 +1,6 @@
 """Run against a live local server and a real, locally installed Ollama model."""
 import json
-from agents import repeated_action
+from agents import MATERIAL_REQUEST, repeated_action
 from http.client import HTTPConnection
 
 
@@ -24,6 +24,7 @@ if __name__=="__main__":
               hint="边界条件与复现步骤")
     q=request(dict(args,mode="question"))
     assert q["trace"][0]=="模型规划" and q["trace"][1] in ("guide","evidence")
+    assert q["output"].endswith(("？", "?")) and not MATERIAL_REQUEST.search(q["output"]), q
     f=request(dict(args,mode="feedback",question=q["output"],answer="我测试了上传空文件的情况。"))
     assert f["trace"][0]=="模型规划" and f["trace"][1] in ("outline","guide","evidence")
     assert "原句核对" in f["trace"] and "「我测试了上传空文件的情况。」" in f["output"]

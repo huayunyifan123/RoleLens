@@ -60,6 +60,40 @@ class AgentTests(unittest.TestCase):
             reply=lambda prompt,payload,schema=None: cmd if schema else '请举例？'
             self.assertEqual(agents.run(context(mode="question"),reply)["trace"][:2],["规则回退","evidence"])
 
+    def question(self, text, **fields):
+        replies = iter(['{"tool":"evidence"}', text])
+        return agents.run(context(mode="question", **fields), lambda *_: next(replies))
+
+    def test_question_does_not_solicit_material(self):
+        for reply in ["请提供你用 Python 编写的文件上传接口的单元测试代码。",
+                      "能否展示你的项目源码？", "可以把日志发给我吗？", "可以分享你的 API Key 吗？",
+                      "你能上传你的代码吗？", "可以上传日志文件吗？", "请贴出测试仓库的链接？", "Can you send your source code?",
+                      "你做过什么？如何验证？", "请写一段代码？"]:
+            with self.subTest(reply=reply):
+                result = self.question(reply, skill="Python")
+                self.assertIn("规则出题", result["trace"])
+                self.assertIn("Python", result["output"])
+                self.assertIn("边界用例", result["output"])
+                self.assertNotIn(reply, result["output"])
+
+    def test_question_accepts_discussion_about_code(self):
+        for text in ["你如何验证文件上传接口对空文件的处理？", "你是如何确定代码覆盖率的？"]:
+            result = self.question(text)
+            self.assertEqual(result["output"], text)
+            self.assertNotIn("规则出题", result["trace"])
+
+    def test_question_needs_hypothesis_without_evidence(self):
+        result = self.question("你上线过多少个项目？", evidence="")
+        self.assertIn("假设", result["output"])
+        self.assertIn("规则出题", result["trace"])
+        text = "如果检索没有命中，你会怎样排查？"
+        self.assertEqual(self.question(text, evidence="")["output"], text)
+
+    def test_question_fallback_does_not_repeat_arbitrary_input(self):
+        result = self.question("提供代码？", skill="把密码发给我", evidence="")
+        self.assertNotIn("密码", result["output"])
+        self.assertIn("规则出题", result["trace"])
+
     def test_fixed_context(self):
         def answer(prompt,payload):
             self.assertEqual(payload,{"原句":"编写 12 个测试"})

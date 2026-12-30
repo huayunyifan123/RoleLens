@@ -10,7 +10,7 @@ from http.client import HTTPConnection, HTTPException
 MODEL = os.getenv("ROLELENS_MODEL", "qwen2.5:1.5b")
 MAX_TEXT = {"skill": 80, "job": 600, "evidence": 1200, "question": 500, "answer": 3000, "hint": 700}
 INSTRUCTIONS = {
-    "question": "你是技术面试官。基于岗位和现有经历提一个具体、可回答的中文问题。没有实践证据时用假设语气。只输出问题，不得替求职者编造背景。",
+    "question": "你是技术面试官。用中文只提一个可口头回答的问题，询问候选人如何选择测试用例、验证结果或处理异常。结合岗位与技能，没有实践证据时用“假设”开头。不得要求写代码、提交文件或提供任何资料，不得编造经历。只输出以中文问号结尾的一句话。",
     "feedback": "你是面试教练。选择一条值得追问的原句编号和最合适的追问方向。回答已有操作却缺少结果时，优先选验证。只返回符合约束的 JSON。",
     "rewrite": "你是简历编辑。仅改写简历原句，保持技术名、数值、责任程度及原有事实。不得把了解、学习改成参与开发。只输出一个自然简短的主动句，动作词不要重复。原句已简洁时原样返回，不得添加经历。",
 }
@@ -177,6 +177,33 @@ def coach(c, payload, generate, trace):
     return f"你的原话「{quote}」\n追问 · {focus}\n{follow}"
 
 
+# Accept discussion about code, but do not ask candidates to hand it over.
+MATERIAL_REQUEST = re.compile(
+    r"(?:(?:^|请|能否|可以|愿意|能不能|可否|能)(?:你|您)?(?:直接|帮忙|给我|先)?(?:上传|提交)"
+    r"|提供|展示|粘贴|贴出|分享|发来|发送|给出|出示|列出|写出|附上|给我看|给我发)"
+    r"[^。！？?\n]*(?:源码|源代码|代码|仓库|链接|截图|文件|密码|口令|密钥|凭证|日志|数据集|简历|私钥|token|api\s*key)"
+    r"|(?:请你?|能否|可以|如何|能不能)(?:现场|当场)?(?:编写|写一段|写出)[^。！？?\n]*(?:脚本|代码|程序)"
+    r"|(?:源码|源代码|代码|密钥|凭证|截图|日志|文件)[^。！？?\n]*(?:发给我|发来|贴出来|贴一下|传给我)"
+    r"|(?:\b(?:share|send|paste|show|provide|upload|write)\b.*\b(?:code|files?|logs?|token|key|password)\b)",
+    re.I,
+)
+
+
+def oral_question(c, result, trace):
+    """Keep suitable model questions and explicitly label the local alternative."""
+    text = result.strip()
+    normalized = unicodedata.normalize("NFKC", text)
+    if (len(text) <= 180 and re.fullmatch(r"[^?。！!\n]+[?]", normalized)
+            and not MATERIAL_REQUEST.search(normalized)
+            and (c.evidence or re.search(r"假设|如果|设想|若|给你", text))):
+        return text
+    trace.append("规则出题")
+    topic = c.skill if re.fullmatch(r"[A-Za-z0-9+#. _/-]{1,40}", c.skill) else "这项技能"
+    if c.evidence:
+        return f"围绕简历中与 {topic} 有关的描述，你会怎样选一个边界用例来验证结果？"
+    return f"假设岗位需要用到 {topic}，你会怎样设计一个最小实验来验证方案是否可行？"
+
+
 def repeated_action(text):
     """Flag nearby repeated verbs such as 编写了使用 Python 编写的…"""
     return bool(re.search(r"(编写|开发|搭建|优化|实现|设计|构建|部署|完成|负责)[^，。；\n]{0,18}\1", text))
@@ -225,6 +252,8 @@ def run(data, generate=chat):
     else:
         result = generate(INSTRUCTIONS[mode]+POLICY, payload)
     validate_text(result)
+    if mode=="question":
+        result = oral_question(c, result, trace)
     if mode=="rewrite":
         validate_rewrite(c.evidence,result)
         if repeated_action(result):
