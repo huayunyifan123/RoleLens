@@ -30,7 +30,70 @@ docs = [r[0] for r in ITEMS]
 cases = [(q,i) for i,row in enumerate(ITEMS) for q in row[1:]] + [(q,None) for q in NEGATIVE]
 
 
+def benchmark():
+    import tempfile
+    import statistics
+    from time import perf_counter
+    from vector_store import scores, audit
+    from docx import Document
+    import io
+    from pypdf import PdfWriter
+    from pypdf.generic import NameObject as N,DecodedStreamObject,DictionaryObject as D
+    pdf=PdfWriter()
+    page=pdf.add_blank_page(200,200)
+    page["/Resources"][N("/Font")]=D({N("/F1"):D({N("/Type"):N("/Font"),N("/Subtype"):N("/Type1"),N("/BaseFont"):N("/Helvetica")})})
+    stream=DecodedStreamObject()
+    stream.set_data(b"BT /F1 12 Tf 10 100 Td (Python) Tj ET")
+    page[N("/Contents")]=stream
+    doc=Document()
+    doc.add_table(rows=1,cols=1).cell(0,0).text="Python"
+    for ext,write in [('pdf',pdf.write),('docx',doc.save)]:
+        f=io.BytesIO()
+        write(f)
+        if Path(__file__).with_name('knowledge.py').exists():
+            import knowledge
+            assert 'Python' in knowledge.chunks('a.'+ext,f.getvalue())[0][1]
+        else:
+            import server
+            assert 'Python' in server.extract(ext,f.getvalue())
+    refs=['延迟为 12 ms']
+    checks=[('延迟为 12 ms [1]',False),('延迟为 120 ms [1]',True),
+            ('延迟为 12 ms [2]',True),('无出处',True),('今天天晴 [1]',True),
+            ('延迟为 12 ms [1]。速度提高20% [1]',True)]
+    for text,flag in checks:
+        assert bool(audit(text,refs))==flag
+    query=semantic.encode(['检索'])[0].numpy()
+    def embed(batch):
+        return semantic.encode(batch).numpy()
+    with tempfile.TemporaryDirectory() as temp:
+        path=Path(temp)/'bench.db'
+        def run(rows,n,version='test'):
+            start=perf_counter()
+            result, count=scores(rows,query,embed,version,path)
+            elapsed=(perf_counter()-start)*1000
+            assert count==n,(count,n)
+            return result, elapsed
+        base,cold=run(docs,len(docs))
+        direct=(semantic.encode(docs) @ semantic.encode(['检索'])[0]).tolist()
+        assert max(abs(a-b) for a,b in zip(base,direct))<1e-4
+        hot=statistics.median(run(docs,0)[1] for _ in range(20))
+        assert run(docs[::-1],0)[0]==base[::-1]
+        changed=docs[1:]+['新增项目文档']
+        values,delta=run(changed,1)
+        assert values[:-1]==base[1:]
+        assert run(changed[-1:]*2,0)[0]==values[-1:]*2
+        run(changed[-1:],1,'new')
+    return (f'FAISS 15 chunks (ms): build {cold:.2f}, warm median (20) {hot:.2f}, '
+            f'replace one {delta:.2f}. Audit fixtures 6/6. PDF + DOCX passed.')
+
+
+
+
 def main():
+    from time import perf_counter
+    import statistics
+    report=benchmark()
+    elapsed=[]
     root=Path(__file__).resolve().parent
     js = """
     const nt=require(require('fs').existsSync('search.js')?'./search':'./notetrace');
@@ -42,7 +105,9 @@ def main():
         input=json.dumps([docs,[q for q,_ in cases]]).encode()))
     scores=defaultdict(lambda:[0,0,0.,0])
     for (q,target),base in zip(cases,old,strict=True):
+        start=perf_counter()
         ranks=semantic.search(q,docs,detail=True)
+        elapsed.append((perf_counter()-start)*1000)
         ranks["offline"]=base
         print(q, target, {k:v[:3] for k,v in ranks.items()},flush=True)
         for name,hits in ranks.items():
@@ -57,6 +122,7 @@ def main():
     out=["| Mode | Hit@1 | Hit@3 | MRR@3 | Empty |","|---|---:|---:|---:|---:|"]
     for name,(first,top,rr,empty) in scores.items():
         out.append(f"| {name} | {first}/30 | {top}/30 | {rr/30:.3f} | {empty}/6 |")
+    out += ["",report,"",f"Full search (36, ms) p50 {statistics.median(elapsed):.1f}, p95 {sorted(elapsed)[34]:.1f}"]
     print(*out,sep="\n")
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf8") as f:
@@ -65,4 +131,7 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["RAG_CACHE_DIR"]=tmp
+        main()

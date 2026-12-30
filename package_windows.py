@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parent
 FILES = (
-    'semantic.py', 'semantic_eval.py', 'test_semantic.py', 'semantic-requirements.txt', 'SEMANTIC.md',
+    'vector_store.py', 'semantic.py', 'semantic_eval.py', 'test_semantic.py', 'semantic-requirements.txt', 'SEMANTIC.md',
     "RoleLens-AI.cmd", "本机运行说明.md", "local_ai.py", "start.cmd",
     "server.py", "agents.py", "README.md", "requirements.txt", "LICENSE",
     "notetrace.js", "hybrid.js", "evaluate.js", "RETRIEVAL.md", "app.js", "style.css", "engine.js", "index.html", "WALKTHROUGH.md",

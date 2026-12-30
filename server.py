@@ -1,4 +1,4 @@
-"""Serve RoleLens on loopback. No accounts, persistent history or file writes."""
+"""Serve RoleLens on loopback. Semantic mode persists a local vector index."""
 import base64
 import io
 import json

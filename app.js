@@ -126,10 +126,10 @@ function projectPanel(s,r,a){
   return (source?'<div class="suggest"><strong>本题依据 · '+html(source.ref)+'</strong><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+html(source.body)+'</pre><small>请核对题目与原文。资料不代表个人经历。</small></div>':'')+
     '<details class="suggest" '+(k?.open?'open':'')+'><summary>项目知识库 · NoteTrace</summary>'+
     '<p>按岗位技能查找项目依据，或试试内置源码。仅使用可分享的材料，文件内容会作为文本读取。</p>'+
-    '<label for="kbfile">导入项目文件（UTF-8，最多 256 KB）</label><input id="kbfile" type="file" style="max-width:100%" accept=".md,.txt,.py,.js,.ts">'+
+    '<label for="kbfile">导入项目文件（文本 256 KB，本机服务另支持 PDF / DOCX 5 MB）</label><input id="kbfile" type="file" style="max-width:100%" accept=".md,.txt,.py,.js,.ts,.pdf,.docx">'+
     Hybrid.selector(k?.mode)+'<p>'+html(k?.name||'未加载文件')+'</p><label for="kbquery">检索词</label><input id="kbquery" maxlength="80" value="'+html(k?.query??r.name)+'">'+
     '<div class="actions"><button class="outline" data-act="samplekb">试用 BM25 源码</button><button class="primary" data-act="findkb">检索原文</button></div>'+
-    (local&&k?'<button class="outline" data-act="deepkb">语义检索与重排</button><small> 本机 BGE · 需先按 SEMANTIC.md 准备模型，最多 256 段。</small>':'')+
+    (local&&k?'<button class="outline" data-act="deepkb">语义检索与重排</button><small> 本机 BGE · 启用后向量缓存在磁盘，清除页面不会删除索引。模型准备与清理见 SEMANTIC.md，最多 256 段。</small>':'')+
     '<div id="kbresults" aria-live="polite">'+(k?.result||'')+'</div></details>';
 }
 function searchProject(s){
@@ -394,6 +394,16 @@ document.addEventListener('change',async e=>{
   if(e.target.id!=='kbfile')return;
   const f=e.target.files[0],s=state,query=$('kbquery').value,id=++seq;
   if(!f)return;
+  if(/\.(pdf|docx)$/i.test(f.name)){
+    if(!local||f.size>5000000){toast('请启动本机服务并使用 5 MB 以内的文档。');return}
+    try{
+      const buf=new Uint8Array(await f.arrayBuffer());
+      let payload='';for(let i=0;i<buf.length;i+=8192)payload+=String.fromCharCode(...buf.subarray(i,i+8192));
+      const {text}=await request('/api/parse',{ext:f.name.split('.').pop().toLowerCase(),data:btoa(payload)});
+      if(id===seq)loadProject(s,f.name,text,query);
+    }catch(ex){if(id===seq)toast(ex.message)}
+    return;
+  }
   if(f.size>262144||!(/\.(md|txt|py|js|ts)$/i.test(f.name))){toast('请使用 256 KB 以内的文本或源码。');return}
   try{
     const raw=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());

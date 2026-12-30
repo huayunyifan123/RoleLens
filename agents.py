@@ -261,6 +261,9 @@ def project_question(c, sources, generate):
         passage = passages[obj["source"]]
         q = obj["question"]
         validate_text(q)
+        from vector_store import audit
+        if audit(q,[passage],1):
+            raise ValueError()
         if (not re.fullmatch(r"[^。！？!?\n]{2,100}[?？]",q) or MATERIAL_REQUEST.search(q)
                 or not any(t.lower() in passage.lower() for t in re.findall(
                     r"(?=([a-zA-Z_][a-zA-Z_0-9]+|[一-鿿]{2}))",q))):

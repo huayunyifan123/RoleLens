@@ -99,9 +99,13 @@ def search(query, docs, detail=False):
     with LOCK:
         try:
             q = encode(["为这个句子生成表示以用于检索相关文章："+query])[0]
-            dense = []
-            for i in range(0,len(docs),12):
-                dense.extend((encode(docs[i:i+12]) @ q).tolist())
+            import os
+            from pathlib import Path
+            from vector_store import scores
+            revision = Path(models()[1].config.name_or_path).name
+            path = Path(os.getenv("RAG_CACHE_DIR", Path.home()/".rolelens"))/"vectors.sqlite"
+            dense, _ = scores(docs, q.numpy(), lambda batch: encode(batch).numpy(),
+                              [ENCODER, revision, "cls-512-v1"], path)
             bm = lexical(query,docs)
             fused = combine(bm,dense)
             final = finish(query,docs,fused)
