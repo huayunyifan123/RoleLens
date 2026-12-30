@@ -79,6 +79,15 @@ def benchmark():
         hot=statistics.median(run(docs,0)[1] for _ in range(20))
         assert run(docs[::-1],0)[0]==base[::-1]
         changed=docs[1:]+['新增项目文档']
+        def interrupted(batch):
+            raise RuntimeError("interrupted update")
+        try:
+            scores(changed,query,interrupted,'test',path)
+        except RuntimeError as error:
+            assert str(error) == "interrupted update"
+        else:
+            raise AssertionError("expected interrupted update")
+        assert run(docs,0)[0] == base
         values,delta=run(changed,1)
         assert values[:-1]==base[1:]
         assert run(changed[-1:]*2,0)[0]==values[-1:]*2

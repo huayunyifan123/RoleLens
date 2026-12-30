@@ -21,7 +21,7 @@ def scores(docs, query, embed, version, path):
     with closing(sqlite3.connect(path, timeout=60)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY, version, ids, payload, digest)")
-        row = db.execute("SELECT version,ids,payload,digest FROM snapshot WHERE id=1")
+        row = db.execute("SELECT version,ids,payload,digest FROM snapshot WHERE id=1").fetchone()
         index, ids = faiss.IndexFlatIP(q.size), []
         if row and row[0] == version and hashlib.sha256(row[1].encode()+row[2]).digest() == row[3]:
             index = faiss.deserialize_index(np.frombuffer(row[2], dtype=np.uint8).copy())
