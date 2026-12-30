@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent
 FILES = (
     "RoleLens-AI.cmd", "本机运行说明.md", "local_ai.py", "start.cmd",
     "server.py", "agents.py", "README.md", "requirements.txt", "LICENSE",
-    "notetrace.js", "app.js", "style.css", "engine.js", "index.html", "WALKTHROUGH.md",
+    "notetrace.js", "hybrid.js", "evaluate.js", "RETRIEVAL.md", "app.js", "style.css", "engine.js", "index.html", "WALKTHROUGH.md",
     "test_agents.py", "test_engine.js", "test_local_ai.py", "test_live.py",
     "build.py", "test_browser.py", ".gitignore", "package_windows.py",
 )

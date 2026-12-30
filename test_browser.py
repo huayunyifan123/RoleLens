@@ -131,7 +131,11 @@ with sync_playwright() as api:
     page.locator("#help .close").click()
     page.get_by_text("项目知识库 · NoteTrace",exact=True).click()
     page.get_by_text("试用 BM25 源码",exact=True).click()
-    assert "L67" in page.inner_text("#kbresults")
+    assert "NoteTrace/search.js" in page.inner_text("#kbresults")
+    assert "RRF" in page.inner_text("#kbresults")
+    for mode in ("vector","bm25","hybrid"):
+        page.select_option("#ranking",mode)
+        assert "NoteTrace/search.js" in page.inner_text("#kbresults")
     page.on("dialog",lambda d:d.accept())
     page.get_by_text("用首段练习",exact=True).click()
     assert "本题依据" in page.inner_text(".work")

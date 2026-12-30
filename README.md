@@ -11,6 +11,8 @@ Local-first résumé review and interview practice. Trace each skill to source l
 
 进入「模拟面试」，展开「项目知识库 · NoteTrace」，点「试用 BM25 源码」查看真实检索实现。也可以导入单个 UTF-8 项目文件（MD、TXT、PY、JS、TS，最大 256 KB），输入技能或技术词，再点「检索原文」。本题默认使用当前岗位技能作为检索词。
 
+默认使用 [BM25 与向量混合检索](RETRIEVAL.md)，可切换单路查看结果。运行 `node evaluate.js --details` 对照三种排序方式。
+
 浏览器复用 [NoteTrace](https://github.com/huayunyifan123/NoteTrace) 的分段、中文双字词与 BM25 排序代码，保留最多三条命中及其行号。离线点「用首段练习」可看原文并回答固定问题。本机 Ollama 在线时可点「模型依据原文出题」。模型接收岗位、技能和命中正文，返回问题和段落编号。程序核对编号和词语重合，再展示对应原文。词语重合无法证明问题中的推断正确，请人工核对。无命中时保留原题。
 
 资料留在本页，重新加载后丢失。出题会替换当前题，后续追问沿用原有回答流程。导出的复盘含所选原文和文件名，请避免导入或分享敏感资料。内置源码为 NoteTrace 的本地快照，许可见 notetrace.js。

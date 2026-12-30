@@ -166,3 +166,5 @@ test('NoteTrace ranks project passages and preserves source lines',()=>{
   a.equal(search('BM25')[0].start,2);
   a.deepEqual(search('Redis'),[]);
 });
+
+test('shared hybrid retrieval benchmark',()=>require('./evaluate.js'));

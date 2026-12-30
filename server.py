@@ -14,7 +14,7 @@ import agents
 HOST = "127.0.0.1"
 PORT = 8787
 ROOT = Path(__file__).resolve().parent
-FILES = {"/notetrace.js":"notetrace.js","/":"index.html", "/index.html":"index.html", "/style.css":"style.css",
+FILES = {"/hybrid.js":"hybrid.js","/notetrace.js":"notetrace.js","/":"index.html", "/index.html":"index.html", "/style.css":"style.css",
          "/app.js":"app.js", "/engine.js":"engine.js"}
 TYPES = {".html":"text/html", ".css":"text/css", ".js":"text/javascript"}
 SLOTS = threading.BoundedSemaphore(2)
