@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['semantic*.py', 'semantic-requirements.txt', 'test_semantic.py', '.github/workflows/semantic.yml']
+    paths: ['semantic*.py', 'semantic-requirements.txt', 'test_semantic.py', '.github/workflows/semantic.yml', 'team.py', 'pressure.py', 'ragas_report.py', 'compose.yaml', 'Dockerfile', 'vector_store.py', 'knowledge.py', 'agents.py', 'server.py', 'app.js']
 permissions:
   contents: read
 jobs:
@@ -28,4 +28,30 @@ jobs:
       - name: Blind comparison on CPU
         env:
           HF_HUB_OFFLINE: '1'
+          EXPORT_RAGAS: '1'
         run: python semantic_eval.py
+
+      - name: RAGAS on reranked IDs
+        run: |
+          python -m venv /tmp/metrics
+          /tmp/metrics/bin/pip install ragas==0.3.9 "langchain<1" "langchain-core<1" "langchain-community<0.4" "langchain-openai<1"
+          /tmp/metrics/bin/python ragas_report.py >> "$GITHUB_STEP_SUMMARY"
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: ci-isolation
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker compose up -d --build --wait
+      - name: Two accounts and Redis load
+        run: |
+          echo '| Clients | Requests | req/s | p50 ms | p95 ms |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
+          docker compose exec -T -e DISPOSABLE_TEST=yes app python pressure.py >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: docker compose logs --tail=60
+      - if: always()
+        run: docker compose down -v
