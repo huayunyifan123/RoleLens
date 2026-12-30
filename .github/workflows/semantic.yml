@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['access.py', 'pipeline.py', 'workspace.html', 'platform_test.py', 'faith.py', 'prometheus.yml', 'dashboard.json', 'source.yml', 'boards.yml', 'semantic*.py', 'semantic-requirements.txt', 'test_semantic.py', '.github/workflows/semantic.yml', 'team.py', 'pressure.py', 'ragas_report.py', 'compose.yaml', 'Dockerfile', 'vector_store.py', 'knowledge.py', 'agents.py', 'server.py', 'app.js']
+    paths: ['zh108.json', 'agent_checks.py', 'capture.py', 'access.py', 'pipeline.py', 'workspace.html', 'platform_test.py', 'faith.py', 'prometheus.yml', 'dashboard.json', 'source.yml', 'boards.yml', 'semantic*.py', 'semantic-requirements.txt', 'test_semantic.py', '.github/workflows/semantic.yml', 'team.py', 'pressure.py', 'ragas_report.py', 'compose.yaml', 'Dockerfile', 'vector_store.py', 'knowledge.py', 'agents.py', 'server.py', 'app.js']
 permissions:
   contents: read
 jobs:
@@ -29,7 +29,9 @@ jobs:
         env:
           HF_HUB_OFFLINE: '1'
           EXPORT_RAGAS: '1'
-        run: python semantic_eval.py
+        run: |
+          python semantic_eval.py
+          python semantic_zh.py
 
       - name: RAGAS on reranked IDs
         run: |
@@ -47,6 +49,8 @@ jobs:
         with:
           persist-credentials: false
       - run: docker compose --profile ai up -d --build --wait
+      - name: Retry limits and correction routes
+        run: docker compose exec -T app python - < agent_checks.py
       - name: Two accounts and Redis load
         run: |
           echo '| Clients | Requests | req/s | p50 ms | p95 ms |' >> "$GITHUB_STEP_SUMMARY"
@@ -68,7 +72,43 @@ jobs:
           ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose --profile ai ps -q ollama)")
           set -o pipefail
           JUDGE_URL="http://$ip:11434" python faith.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record synthetic browser walkthrough
+        if: hashFiles('demo.mp4') == ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          pip install playwright imageio-ffmpeg
+          python -m playwright install chromium --only-shell
+          python capture.py
+      - uses: actions/upload-artifact@v6
+        if: success() && hashFiles('demo.mp4') != ''
+        with:
+          name: walkthrough
+          path: demo.mp4
+          if-no-files-found: error
       - if: failure()
         run: docker compose logs --tail=60
       - if: always()
         run: docker compose --profile ai down -v
+
+  publish-demo:
+    needs: [evaluate, compose]
+    if: github.ref == 'refs/heads/main' && github.repository == 'huayunyifan123/RoleLens'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        if: hashFiles('demo.mp4') == ''
+        with:
+          name: walkthrough
+          path: recording
+      - name: Add only the first validated demo to the tested revision
+        run: |
+          if test -f demo.mp4; then exit 0; fi
+          test -s recording/demo.mp4 && test ! -L recording/demo.mp4
+          cp recording/demo.mp4 demo.mp4
+          git add -- demo.mp4
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish verified RoleLens walkthrough" -- demo.mp4
+          git push origin HEAD:main
