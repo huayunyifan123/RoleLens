@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['semantic*.py', 'semantic-requirements.txt', 'test_semantic.py', '.github/workflows/semantic.yml', 'team.py', 'pressure.py', 'ragas_report.py', 'compose.yaml', 'Dockerfile', 'vector_store.py', 'knowledge.py', 'agents.py', 'server.py', 'app.js']
+    paths: ['access.py', 'pipeline.py', 'workspace.html', 'platform_test.py', 'faith.py', 'prometheus.yml', 'dashboard.json', 'source.yml', 'boards.yml', 'semantic*.py', 'semantic-requirements.txt', 'test_semantic.py', '.github/workflows/semantic.yml', 'team.py', 'pressure.py', 'ragas_report.py', 'compose.yaml', 'Dockerfile', 'vector_store.py', 'knowledge.py', 'agents.py', 'server.py', 'app.js']
 permissions:
   contents: read
 jobs:
@@ -38,20 +38,37 @@ jobs:
           /tmp/metrics/bin/python ragas_report.py >> "$GITHUB_STEP_SUMMARY"
   compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     env:
+      USE_OLLAMA: '1'
       COMPOSE_PROJECT_NAME: ci-isolation
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: docker compose up -d --build --wait
+      - run: docker compose --profile ai up -d --build --wait
       - name: Two accounts and Redis load
         run: |
           echo '| Clients | Requests | req/s | p50 ms | p95 ms |' >> "$GITHUB_STEP_SUMMARY"
           echo '|---|---|---|---|---|' >> "$GITHUB_STEP_SUMMARY"
           docker compose exec -T -e DISPOSABLE_TEST=yes app python pressure.py >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate through authenticated SSE and verify MCP
+        run: |
+          docker compose --profile ai exec -T ollama ollama pull qwen2.5:1.5b
+          docker compose exec -T -e DISPOSABLE_TEST=yes app python platform_test.py > answers.json
+          curl -fsS http://127.0.0.1:3102/api/dashboards/uid/kb | jq -e '.dashboard.panels | length == 5'
+          curl -fsSG http://127.0.0.1:3102/api/datasources/proxy/uid/kbprom/api/v1/query --data-urlencode 'query=kb_http_total' | jq -e '.data.result | length > 0'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: RAGAS Faithfulness via local judge
+        run: |
+          docker compose --profile ai exec -T ollama ollama pull qwen2.5:3b
+          pip install ragas==0.3.9 "langchain<1" "langchain-core<1" "langchain-community<0.4" "langchain-openai<1"
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose --profile ai ps -q ollama)")
+          set -o pipefail
+          JUDGE_URL="http://$ip:11434" python faith.py | tee -a "$GITHUB_STEP_SUMMARY"
       - if: failure()
         run: docker compose logs --tail=60
       - if: always()
-        run: docker compose down -v
+        run: docker compose --profile ai down -v
