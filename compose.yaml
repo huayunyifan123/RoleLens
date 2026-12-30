@@ -1,0 +1,28 @@
+name: rolelens-team
+services:
+  app:
+    build:
+      context: .
+      args:
+        NEURAL: ${NEURAL:-0}
+    environment:
+      NT_NEURAL: ${NEURAL:-0}
+    ports: ["127.0.0.1:8787:8787"]
+    volumes: ["private:/data"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health')"]
+      interval: 3s
+      timeout: 2s
+      retries: 120
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--save","","--appendonly","no","--maxmemory","64mb","--maxmemory-policy","allkeys-lru"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 2s
+      retries: 15
+volumes:
+  private:

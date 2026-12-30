@@ -127,6 +127,7 @@ function projectPanel(s,r,a){
     '<details class="suggest" '+(k?.open?'open':'')+'><summary>项目知识库 · NoteTrace</summary>'+
     '<p>按岗位技能查找项目依据，或试试内置源码。仅使用可分享的材料，文件内容会作为文本读取。</p>'+
     '<label for="kbfile">导入项目文件（文本 256 KB，本机服务另支持 PDF / DOCX 5 MB）</label><input id="kbfile" type="file" style="max-width:100%" accept=".md,.txt,.py,.js,.ts,.pdf,.docx">'+
+    (document.querySelector('meta[name="team"]')?'<div class="actions"><button class="outline" data-act="teamsave">保存到账号（覆盖旧项目）</button><button class="outline" data-act="teamload">读取我的项目</button><button class="outline" data-act="teamdelete">删除账号副本</button></div><small>项目保存在本机 Docker 数据卷，每账号一份。清除页面不会删除副本。</small>':'')+
     Hybrid.selector(k?.mode)+'<p>'+html(k?.name||'未加载文件')+'</p><label for="kbquery">检索词</label><input id="kbquery" maxlength="80" value="'+html(k?.query??r.name)+'">'+
     '<div class="actions"><button class="outline" data-act="samplekb">试用 BM25 源码</button><button class="primary" data-act="findkb">检索原文</button></div>'+
     (local&&k?'<button class="outline" data-act="deepkb">语义检索与重排</button><small> 本机 BGE · 启用后向量缓存在磁盘，清除页面不会删除索引。模型准备与清理见 SEMANTIC.md，最多 256 段。</small>':'')+
@@ -167,7 +168,7 @@ function renderProject(k){
 function loadProject(s,name,raw,query){
   const nt=window.NoteTrace;
   const parts=nt.split(name,raw);
-  s.kb={name,parts,search:Hybrid.build(nt,parts)};
+  s.kb={name,raw,parts,search:Hybrid.build(nt,parts)};
   $('kbquery').value=query;
   searchProject(s);
 }
@@ -322,6 +323,17 @@ async function agent(mode,button){
 function action(key,b){
   const s=state;
   if(key==='samplekb')loadProject(s,'NoteTrace/search.js',window.NoteTrace.demo,'BM25');
+  else if(['teamsave','teamload','teamdelete'].includes(key)){
+    const op=key.slice(4);
+    if(op==='save'&&!s.kb){toast('请先加载项目');return}
+    if(op==='delete'&&!confirm('删除当前账号保存的项目副本？'))return;
+    const id=++seq,query=$('kbquery').value;
+    request('/api/project',op==='save'?{op,name:s.kb.name,raw:s.kb.raw}:{op}).then(obj=>{
+      if(id!==seq)return;
+      if(op==='load')loadProject(s,obj.name,obj.raw,query);
+      else toast(op==='save'?'已保存到当前账号':'已删除账号副本');
+    }).catch(e=>toast(e.message));
+  }
   else if(key==='deepkb')semanticProject(s);
   else if(key==='findkb')searchProject(s);
   else if(key==='readkb'||key==='askkb')projectTurn(s,key==='askkb');

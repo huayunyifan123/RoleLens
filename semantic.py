@@ -88,7 +88,7 @@ def finish(query, docs, rows, scorer=cross):
                   key=lambda h:-h["logit"])
 
 
-def search(query, docs, detail=False):
+def search(query, docs, detail=False, cache_dir=None):
     if not isinstance(query,str) or not query.strip() or len(query)>1001:
         raise ValueError("查询为空或过长")
     if not isinstance(docs,list) or len(docs)>256 or any(
@@ -103,7 +103,7 @@ def search(query, docs, detail=False):
             from pathlib import Path
             from vector_store import scores
             revision = Path(models()[1].config.name_or_path).name
-            path = Path(os.getenv("RAG_CACHE_DIR", Path.home()/".rolelens"))/"vectors.sqlite"
+            path = Path(cache_dir or os.getenv("RAG_CACHE_DIR", Path.home()/".rolelens"))/"vectors.sqlite"
             dense, _ = scores(docs, q.numpy(), lambda batch: encode(batch).numpy(),
                               [ENCODER, revision, "cls-512-v1"], path)
             bm = lexical(query,docs)

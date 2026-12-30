@@ -103,6 +103,7 @@ def main():
     import statistics
     report=benchmark()
     elapsed=[]
+    samples=[]
     root=Path(__file__).resolve().parent
     js = """
     const nt=require(require('fs').existsSync('search.js')?'./search':'./notetrace');
@@ -117,6 +118,9 @@ def main():
         start=perf_counter()
         ranks=semantic.search(q,docs,detail=True)
         elapsed.append((perf_counter()-start)*1000)
+        if target is not None:
+            samples.append(dict(user_input=q,reference_context_ids=[str(target)],
+                                retrieved_context_ids=list(map(str,ranks["reranked"][:3]))))
         ranks["offline"]=base
         print(q, target, {k:v[:3] for k,v in ranks.items()},flush=True)
         for name,hits in ranks.items():
@@ -132,6 +136,8 @@ def main():
     for name,(first,top,rr,empty) in scores.items():
         out.append(f"| {name} | {first}/30 | {top}/30 | {rr/30:.3f} | {empty}/6 |")
     out += ["",report,"",f"Full search (36, ms) p50 {statistics.median(elapsed):.1f}, p95 {sorted(elapsed)[34]:.1f}"]
+    if os.getenv('EXPORT_RAGAS')=='1':
+        Path('ranking.json').write_text(json.dumps(samples),encoding='utf8')
     print(*out,sep="\n")
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf8") as f:
