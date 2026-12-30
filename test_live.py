@@ -26,6 +26,8 @@ if __name__=="__main__":
     assert q["trace"][0]=="模型规划" and q["trace"][1] in ("guide","evidence")
     f=request(dict(args,mode="feedback",question=q["output"],answer="我测试了上传空文件的情况。"))
     assert f["trace"][0]=="模型规划" and f["trace"][1] in ("outline","guide","evidence")
+    assert "原句核对" in f["trace"] and "「我测试了上传空文件的情况。」" in f["output"]
+    assert "文件夹" not in f["output"]
     w=request(dict(args,mode="rewrite"))
     assert w["trace"][1]=="evidence"
     assert "Python" in w["output"] and "测试" in w["output"] and not repeated_action(w["output"])

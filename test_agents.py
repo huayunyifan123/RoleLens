@@ -20,12 +20,40 @@ class AgentTests(unittest.TestCase):
         calls=[]
         def reply(prompt, payload, schema=None):
             calls.append(payload)
-            return '{"tool":"outline"}' if schema else "如何验证？"
+            return '{"tool":"outline"}' if 'tool' in schema['properties'] else '{"source":"1","focus":"验证"}'
         result=agents.run(context(),reply)
-        self.assertEqual(result["trace"],["模型规划","outline","feedback","输出检查"])
+        self.assertEqual(result["trace"],["模型规划","outline","原句核对","feedback","输出检查"])
         self.assertEqual(len(calls),2)
         self.assertNotIn("原句",calls[1])
-        self.assertEqual(calls[1]["本次回答"],"测试查询")
+        self.assertEqual(calls[1]["可追问的原文编号"]["1"],"测试查询")
+
+    def test_feedback_uses_only_supplied_answer(self):
+        replies = iter(['{"tool":"outline"}','{"source":"2","focus":"验证"}'])
+        result=agents.run(context(answer="先运行服务。我测试了上传空文件的情况。"),lambda *_:next(replies))
+        self.assertIn("「我测试了上传空文件的情况。」",result["output"])
+        self.assertIn(agents.FOLLOW_UPS["验证"],result["output"])
+        self.assertNotIn("先运行服务",result["output"])
+
+    def test_feedback_rejects_invented_quotes_and_questions(self):
+        for raw in ['{"source":"1","focus":"上传文件夹"}','{"source":"8","focus":"验证"}',
+                    '{"source":"1","focus":"验证","quote":"上传文件夹"}','随便编一句','[]',
+                    '{"source":[],"focus":"验证"}']:
+            replies=iter(['{"tool":"guide"}',raw])
+            result=agents.run(context(answer="我测试了上传空文件。"),lambda *_:next(replies))
+            self.assertEqual(result["output"],agents.FOLLOW_UPS["验证"])
+            self.assertIn("规则追问",result["trace"])
+
+    def test_excerpt_limits_and_masks(self):
+        def choose(prompt,data,schema):
+            if "tool" in schema["properties"]:
+                return '{"tool":"guide"}'
+            quotes=data["可追问的原文编号"]
+            self.assertNotIn("13800000000",str(quotes))
+            self.assertLessEqual(len(quotes),12)
+            self.assertTrue(all(len(q)<=96 for q in quotes.values()))
+            return '{"source":"1","focus":"操作"}'
+        result=agents.run(context(answer="13800000000。"+"测试。"*800),choose)
+        self.assertIn("[电话]",result["output"])
 
     def test_untrusted_tool(self):
         for cmd in ['{"tool":"exec"}','{"tool":"guide","cmd":"run"}','junk','{"tool":"job"}']:

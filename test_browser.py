@@ -41,13 +41,17 @@ with sync_playwright() as api:
         assert not page.locator(".steps .on").count()
         assert "0 / 5" in page.locator(".work aside .between").inner_text()
         click('[data-act="review"]')
+        page.fill("#supplement","复现后分段记录耗时，再对比修改前后。")
+        click('[data-act="record"]')
+        assert "补充回答 1" in page.inner_text(".follow")
         click('[data-act="next"]')
         click('[data-act="finish"]')
         assert "1 / 5" in page.locator(".work section h2").inner_text()
         click('#save')
         with page.expect_download() as report:
             click('#report')
-        assert "用户反馈太慢" in Path(report.value.path()).read_text(encoding="utf-8-sig")
+        content=Path(report.value.path()).read_text(encoding="utf-8-sig")
+        assert "用户反馈太慢" in content and "复现后分段记录耗时" in content
         click('#exports .close')
         click('#edit')
         page.fill("#title","<b>Test</b>")
