@@ -43,11 +43,19 @@ async def main():
     rows=json.loads(Path('answers.json').read_text())
     assert len(rows)==3
     scores=[]
-    for row in rows:
+    modes=[row.pop('mode') for row in rows]
+    print(f'Final answer modes: {modes}')
+    drafts=[row.pop('draft') for row in rows]
+    raw=[]
+    for row,draft in zip(rows,drafts):
+        score=await metric.single_turn_ascore(SingleTurnSample(**{**row,'response':draft}))
+        assert math.isfinite(score) and 0<=score<=1
+        raw.append(score)
         value=await metric.single_turn_ascore(SingleTurnSample(**row))
         assert math.isfinite(value) and 0<=value<=1
         scores.append(value)
-    print(f'RAGAS Faithfulness (3 generated answers): {statistics.mean(scores):.4f} per case {scores}')
+    print(f'RAGAS Faithfulness (3 drafts): {statistics.mean(raw):.4f} per case {raw}')
+    print(f'RAGAS Faithfulness (3 final answers): {statistics.mean(scores):.4f} per case {scores}')
 
 
 if __name__=='__main__':

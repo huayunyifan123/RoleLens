@@ -55,6 +55,12 @@ $('ask').onsubmit=async e=>{
     const [a,b]=frame.split('\n'),event=a.slice(7),v=JSON.parse(b.slice(6));
     if(event==='start')$('status').textContent=v.mode==='extract'?'摘录模式 · 检索中':'本地模型 · 检索中';
     if(event==='retrieve')$('sources').textContent=v.refs.map((s,i)=>'['+(i+1)+'] '+s).join('\n\n');
+    if(event==='retry'){$('answer').textContent='';$('status').textContent='服务暂时不可用，正在重试…'}
+    if(event==='correct'){$('answer').textContent=v.draft;$('status').textContent='草稿未通过，已改用原文并重新检查'}
+    if(event==='finalize'||event==='refuse'){
+      $('answer').textContent=v.final;
+      $('flags').textContent=v.source?(v.mode==='extract'?'原文摘录':'模型回答')+' · 依据 ['+v.source+'] · '+$('flags').textContent:'依据不足，未采用草稿。';
+    }
     if(event==='token'){$('status').textContent='输出草稿 · 尚未核验';$('answer').textContent+=v}
     if(event==='compose'){$('answer').textContent=v.draft;$('status').textContent='检查引用…'}
     if(event==='review')$('flags').textContent=(v.flags.length?'请核对：'+v.flags.join('、'):'规则未发现异常，仍需核对原文。')+(v.comment?'\n模型复核：'+v.comment:'');

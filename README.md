@@ -1,5 +1,41 @@
 # RoleLens · 求职练习工作台
 
+[English](README.en.md) · [演示视频 MP4](demo.mp4) · [部署指南](TEAM.md) · [自动评测](https://github.com/huayunyifan123/RoleLens/actions/workflows/semantic.yml)
+
+把岗位要求对应到简历原句，再用项目资料练习面试。试问「项目如何处理重复订单？」核对回答是否有实现依据。
+
+## 先试哪种模式
+
+- **只想体验**　下载仓库并打开 `index.html`，使用内置示例，无需模型。
+- **想看检索、生成和复核**　在仓库目录运行以下 PowerShell 命令。需要 Docker Compose v2 和可用的模型下载网络。
+
+```powershell
+$env:USE_OLLAMA="1"
+docker compose --profile ai up -d --build --wait
+docker compose --profile ai exec ollama ollama pull qwen2.5:1.5b
+docker compose exec app cat /data/accounts.json
+```
+
+仅由本机管理员查看最后一条命令输出，勿粘贴到公开日志。打开 http://127.0.0.1:8787 ，用对应账号登录。点「模拟面试」，展开「项目知识库」，上传项目文件并保存到账号，再点「智能工作流」。关闭服务用 `docker compose --profile ai down`，数据卷会保留。
+
+## 工作流架构
+
+![RoleLens 从账号隔离、检索到草稿审校的架构](architecture.svg)
+
+工作流对账号中保存的项目使用 BM25，模拟面试页另有可选的 BGE 语义重排入口。 页面先显示流式草稿。模型复核与 MCP 依据检查都通过后，正文和引用分开展示。发现问题时先从首条证据中选取与问题匹配的句子，再做一次规则检查。无法找到合适原句或再次触发规则时拒答。模型请求遇到可恢复的超时、限流或部分服务故障，最多重试两次。取消请求或权限错误不会重试。
+
+## 如何看评测
+
+| 评测 | 规模 | 检查内容 |
+| --- | --- | --- |
+| [中文检索](zh108.json) | 24 段，96 个有答案问题，12 个无答案问题 | Hit@1、Hit@3、MRR@3、无答案返回空的数量 |
+| 旧版检索 | 36 题 | 作为独立对照，保留历史题目与计分方式 |
+| RAGAS 忠实度 | 3 道英文合成题 | 同轮分别评估草稿和最终正文，标明模型或摘录模式 |
+
+按 [语义检索指南](SEMANTIC.md) 准备权重，运行 `python semantic_zh.py`。按 [自动测试配置](.github/workflows/semantic.yml) 复现双账号、重试、生成和浏览器验证。中文题评测检索，不能用来推算生成忠实度。抽取原句仍可能答非所问，请核对来源。仅在可信本机使用，离线网页和 Docker 版的存储方式不同。
+
+## 单机版与开发说明
+
 [![RoleLens verification](https://github.com/huayunyifan123/RoleLens/actions/workflows/check.yml/badge.svg)](https://github.com/huayunyifan123/RoleLens/actions/workflows/check.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-176257)](LICENSE)
 
@@ -11,13 +47,13 @@ Local-first résumé review and interview practice. Trace each skill to source l
 
 [安装可选的 BGE 中文语义检索与 Reranker](SEMANTIC.md)。
 
-进入「模拟面试」，展开「项目知识库 · NoteTrace」，点「试用 BM25 源码」查看真实检索实现。也可以导入单个 UTF-8 项目文件（MD、TXT、PY、JS、TS，最大 256 KB），输入技能或技术词，再点「检索原文」。本题默认使用当前岗位技能作为检索词。
+进入「模拟面试」，展开「项目知识库 · NoteTrace」，点「试用 BM25 源码」查看真实检索实现。也可以导入单个 UTF-8 项目文件（MD、TXT、PY、JS、TS，最大 256 KB）。本机服务还支持不超过 5 MB 的文本 PDF 与 DOCX，输入技能或技术词，再点「检索原文」。本题默认使用当前岗位技能作为检索词。
 
 默认使用 [BM25 与向量混合检索](RETRIEVAL.md)，可切换单路查看结果。运行 `node evaluate.js --details` 对照三种排序方式。
 
 浏览器复用 [NoteTrace](https://github.com/huayunyifan123/NoteTrace) 的分段、中文双字词与 BM25 排序代码，保留最多三条命中及其行号。离线点「用首段练习」可看原文并回答固定问题。本机 Ollama 在线时可点「模型依据原文出题」。模型接收岗位、技能和命中正文，返回问题和段落编号。程序核对编号和词语重合，再展示对应原文。词语重合无法证明问题中的推断正确，请人工核对。无命中时保留原题。
 
-资料留在本页，重新加载后丢失。出题会替换当前题，后续追问沿用原有回答流程。导出的复盘含所选原文和文件名，请避免导入或分享敏感资料。内置源码为 NoteTrace 的本地快照，许可见 notetrace.js。
+离线模式的资料留在本页，重新加载后丢失。出题会替换当前题，后续追问沿用原有回答流程。导出的复盘含所选原文和文件名，请避免导入或分享敏感资料。内置源码为 NoteTrace 的本地快照，许可见 notetrace.js。
 
 ## 30 秒体验
 

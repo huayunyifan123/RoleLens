@@ -64,8 +64,18 @@ for q in ['When did the Atlas team release the app?', 'What does the Delta proje
     data=dict(events)
     assert 'Private source' not in str(data) and data['retrieve']['refs']
     assert 'flags' in data['review']
-    assert ''.join(v for k,v in events if k=='token')==data['compose']['draft']
+    tokens=[]
+    for name,value in events:
+        if name=='retry':
+            tokens.clear()
+        if name=='token':
+            tokens.append(value)
+    assert ''.join(tokens)==data['compose']['draft']
+    assert data['finalize']['source']==1 and data['finalize']['final']
+    if 'correct' in data:
+        assert sum(k=='review' for k,v in events)==2
+        assert data['finalize']['final'] in data['retrieve']['refs'][0]
     assert data['start']['mode']=='ollama'
-    rows.append(dict(user_input=q,response=data['compose']['draft'],retrieved_contexts=data['retrieve']['refs']))
+    rows.append(dict(user_input=q,response=data['finalize']['final'],mode=data['finalize']['mode'],draft=data['compose']['draft'],retrieved_contexts=data['retrieve']['refs']))
 assert 'review' not in dict(post('/stream',a,dict(q='zzzzmissing')))
 print(json.dumps(rows))
