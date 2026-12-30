@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.pdf
+*.docx
+*.log
+RoleLens-*.txt
+RoleLens-*.md
+.env*
+node_modules/
+playwright-report/
+test-results/
+
+RoleLens.html
+screen-*.png

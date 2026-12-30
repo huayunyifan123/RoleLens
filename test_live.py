@@ -1,0 +1,29 @@
+"""Run against a live local server and a real, locally installed Ollama model."""
+import json
+from http.client import HTTPConnection
+
+
+def request(data):
+    conn=HTTPConnection("127.0.0.1",8787,timeout=125)
+    try:
+        conn.request("POST","/api/agent",json.dumps(data),{
+            "Content-Type":"application/json","Origin":"http://127.0.0.1:8787"})
+        response=conn.getresponse()
+        body=json.load(response)
+        assert response.status==200,body
+        assert body["output"] and body["trace"][-1]=="输出检查",body
+        print(json.dumps(body,ensure_ascii=False),flush=True)
+        return body
+    finally:
+        conn.close()
+
+
+if __name__=="__main__":
+    args=dict(skill="Python", job="用 Python 编写单元测试",evidence="用 Python 编写文件上传接口的单元测试。",
+              hint="边界条件与复现步骤")
+    q=request(dict(args,mode="question"))
+    assert q["trace"][0]=="模型规划" and q["trace"][1] in ("guide","evidence")
+    f=request(dict(args,mode="feedback",question=q["output"],answer="我测试了上传空文件的情况。"))
+    assert f["trace"][0]=="模型规划" and f["trace"][1] in ("outline","guide","evidence")
+    w=request(dict(args,mode="rewrite"))
+    assert w["trace"][1]=="evidence"

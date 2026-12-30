@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>RoleLens · 求职工作台</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="shell head">
+ <div class="logo"><svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true"><rect width="40" height="40" fill="#15584d" rx="12"/><circle cx="18" cy="18" r="10.2" stroke="white" stroke-width="2.6" fill="none"/><path d="M26 26L32 32" stroke="white" stroke-width="3.4" stroke-linecap="round"/><path d="M23 12L20 20L12 23L16 16Z" fill="#d4f378"/></svg>RoleLens</div>
+ <nav aria-label="工作区"><button data-tab="0">岗位对照</button><button data-tab="1">简历打磨</button><button data-tab="2">模拟面试</button></nav>
+ <div class="right"><button id="local" title="查看使用说明"><i></i><span>本地模式</span></button><button id="save" class="outline">导出报告</button></div>
+</div></header>
+<main class="shell">
+ <div class="heading"><div><div class="eyebrow"><span id="kind"></span><span id="phase"></span></div><h1 id="role"></h1></div>
+ <div class="actions"><button id="edit" class="outline">编辑资料</button><button id="start" class="primary">开始面试</button></div></div>
+ <div id="screen"></div>
+ <footer>RoleLens · 个人求职练习<span>内容仅保留在本次页面中，刷新前请导出。<button id="wipe">清空资料</button></span></footer>
+</main>
+<dialog id="inputs"><form id="entry">
+ <div class="between"><h2>准备简历与岗位</h2><button type="button" data-close aria-label="关闭" class="close">×</button></div>
+ <p class="muted">请先去掉联系方式等隐私信息。重新分析会清空本轮草稿和面试记录。</p>
+ <label>目标岗位<input id="title" maxlength="64" placeholder="例如：大模型应用开发实习生" required></label>
+ <div class="cols">
+  <div><div class="between"><label for="cv">简历原文</label><button type="button" class="link" id="import">导入简历</button></div><input type="file" hidden id="file" accept=".txt,.md,.docx,.pdf"><textarea required id="cv" placeholder="粘贴简历，最好每条经历单独一行…" maxlength="40000"></textarea></div>
+  <div><div class="between"><label for="jd">岗位描述</label><button class="link" type="button" id="template">填入示例岗位</button></div><textarea required id="jd" maxlength="12000" placeholder="粘贴职位职责、必备技能与加分项…"></textarea></div>
+ </div>
+ <small id="importhelp"></small>
+ <label>补充关键词（可选）<input id="extra" placeholder="岗位中没识别到的技术或任务，用逗号分隔"></label>
+ <div class="error" role="alert" id="err"></div>
+ <div class="between bottom"><button type="button" id="demo" class="link">恢复演示资料</button><button type="submit" class="primary" id="submit">分析岗位</button></div>
+</form></dialog>
+<dialog id="help"><div class="between"><h2>使用与隐私</h2><button data-close class="close" aria-label="关闭">×</button></div>
+<div id="guide"></div></dialog>
+<dialog id="exports"><div class="between"><h2>导出到本机</h2><button data-close class="close" aria-label="关闭">×</button></div><p>导出内容可能包含你填写的个人资料。分享前请自行检查。</p>
+<button class="primary" id="report">下载复盘报告 · Markdown</button>
+<button class="outline" id="plain">下载已采纳的简历 · TXT</button><button class="outline" id="print">打印复盘报告 / 保存 PDF</button></dialog>
+<div id="notice" role="status" hidden></div>
+<article id="paper"></article>
+<script src="engine.js"></script><script src="app.js"></script>
+</body></html>

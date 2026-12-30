@@ -1,0 +1,87 @@
+const {test}=require('node:test');
+const a=require('node:assert/strict');
+const e=require('./engine');
+const {cv,jd}=e.sample;
+const report=e.analyze(cv,jd);
+const row=(text,skill)=>e.analyze(text,skill).items.find(r=>r.name===skill);
+test('sample count and exact references',()=>{
+  a.deepEqual(report.counts,[1,3,7]);
+  a.equal(report.percent,64);
+  a.equal(report.items.find(x=>x.name==='RAG').evidence[0].no,6);
+  a.equal(report.items.find(x=>x.name==='Docker').level,1);
+});
+test('English skill boundaries',()=>{
+  for(const [word,skill] of [['JavaScript','Java'],['SQLite','SQL'],['GitHub','Git'],['Django','Go']])
+    a.equal(row('负责开发 '+word,skill).level,0);
+});
+test('punctuation and regex escaping',()=>{
+  for(const language of ['C#','C++','Node.js','CI/CD'])a.equal(row('实现 '+language,language).level,2);
+  a.equal(e.analyze('开发 A[B]','职责','A[B]').counts[2],1);
+});
+test('unknown technical requirement can be added',()=>{
+  a.throws(()=>e.analyze('写作','招聘编辑'));
+  a.equal(e.analyze('编写产品说明书','招聘编辑','产品说明书').percent,100);
+  a.throws(()=>e.analyze('x','y','a'.repeat(37)));
+});
+test('negative evidence',()=>{
+  for(const l of ['从未使用 Python','没有使用过 Python','Python 未实践','不熟悉 Python','没有 Python 经验','No experience in Python'])
+    a.equal(row(l,'Python').level,0);
+});
+test('alias, case and width handling',()=>{
+  a.equal(row('使用检索增强生成开发知识库','RAG').level,2);
+  a.equal(row('使用 Ｐｙｔｈｏｎ 编写脚本','Python').level,2);
+  a.equal(row('基于 pytest 编写测试','单元测试').level,2);
+});
+test('dedup and optional sections',()=>{
+  let r=e.analyze('Python','加分项\nPython\nLangGraph\n岗位职责\nPython\n无需 Docker');
+  a.equal(r.total,2);a.equal(r.items[0].extra,false);a.equal(r.items[1].extra,true);
+});
+test('different action strengths kept, best evidence first',()=>{
+  a.deepEqual(row('了解 RAG\r\n\r\n实现 RAG 问答','RAG').evidence.map(x=>x.no),[3,1]);
+  a.equal(row('计划学习 Docker 并部署应用','Docker').level,1);
+});
+test('evidence scope is local to its sentence',()=>{
+  a.equal(row('Docker。使用 Python 开发。','Docker').level,1);
+  a.equal(row('Docker 未实践。部署 Python。','Docker').level,0);
+});
+test('plans do not imply practice',()=>{
+  a.equal(row('学习计划：用 Docker 部署网站','Docker').level,1);
+  a.equal(row('计划用 Python 实现','Python').level,1);
+});
+test('bounded unique practice plan',()=>{
+  const p=e.plan(report,report.items[2]);a.equal(p.length,5);a.equal(p[0].name,'RAG');a.equal(new Set(p).size,5);
+});
+test('flag additions and inflated responsibility',()=>{
+  a.deepEqual(e.warnings('了解 Python','使用 Python 开发 Redis，提速 30%'),['30%','Redis','经验程度变化']);
+  a.deepEqual(e.warnings('写了 12 个测试','编写 12 个测试'),[]);
+});
+test('report prompts distinguish structure from correctness',()=>{
+  a.equal(e.coach('用户遇到问题，我开发脚本，通过测试，但可能漏检',report.items[0]).points.filter(x=>x.seen).length,4);
+});
+test('bounds and defensive custom input',()=>{
+  a.throws(()=>e.analyze('','Java'));a.throws(()=>e.analyze('hi','a'.repeat(13000)));
+  a.equal(e.analyze('实现 __proto__','岗位','__proto__').total,1);
+});
+
+
+test('qualifications are scoped to the right skill in mixed clauses',()=>{
+  for(const [text,docker] of [
+    ['用 Python 开发接口，但没用过 Docker',0],
+    ['用 Python 开发接口，了解 Docker',1],
+    ['用 Python 开发接口，但没有使用过 Docker',0],
+    ['没有使用 Docker，但用 Python 开发接口',0],
+    ['Built an API using Python. Docker is on my learning list.',1],
+    ['Built a Python interface, but never used Docker.',0]
+  ]){
+    const items=e.analyze(text,'Python, Docker').items;
+    a.deepEqual(items.map(x=>x.level),[2,docker],text);
+  }
+  a.equal(row('用 Node.js 开发接口。','Node.js').level,2);
+});
+test('custom aliases do not count twice',()=>{
+  a.equal(e.analyze('用 pytest 编写测试','要求单元测试','pytest').total,1);
+});
+test('required and preferred on the same line',()=>{
+  const items=e.analyze('了解 Docker','Python 必备，Docker 优先，无需 Java').items;
+  a.deepEqual(items.map(x=>[x.name,x.extra]),[['Python',false],['Docker',true]]);
+});

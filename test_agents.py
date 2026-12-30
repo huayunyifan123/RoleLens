@@ -1,0 +1,142 @@
+import base64
+import io
+import json
+import threading
+import unittest
+from http.client import HTTPConnection
+from unittest.mock import patch
+
+import agents
+import server
+
+
+def context(**updates):
+    return dict(dict(skill="RAG",evidence="编写 12 个测试",question="怎么验证？",
+                     hint="检查命中",job="负责 RAG",answer="测试查询",mode="feedback"),**updates)
+
+
+class AgentTests(unittest.TestCase):
+    def test_router(self):
+        calls=[]
+        def reply(prompt, payload, schema=None):
+            calls.append(payload)
+            return '{"tool":"outline"}' if schema else "如何验证？"
+        result=agents.run(context(),reply)
+        self.assertEqual(result["trace"],["模型规划","outline","feedback","输出检查"])
+        self.assertEqual(len(calls),2)
+        self.assertNotIn("原句",calls[1])
+        self.assertEqual(calls[1]["本次回答"],"测试查询")
+
+    def test_untrusted_tool(self):
+        for cmd in ['{"tool":"exec"}','{"tool":"guide","cmd":"run"}','junk','{"tool":"job"}']:
+            reply=lambda prompt,payload,schema=None: cmd if schema else '请举例？'
+            self.assertEqual(agents.run(context(mode="question"),reply)["trace"][:2],["规则回退","evidence"])
+
+    def test_fixed_context(self):
+        def answer(prompt,payload):
+            self.assertEqual(payload,{"原句":"编写 12 个测试"})
+            return "编写测试 12 项"
+        self.assertEqual(agents.run(context(mode="rewrite"),answer)["trace"][0],"固定路由")
+
+    def test_guard(self):
+        for output in ['优化了 50%','主导容器部署','<script>','https://example.org','']:
+            with self.assertRaises(ValueError):
+                agents.run(context(mode="rewrite",evidence="了解容器"),lambda *_:output)
+
+    def test_contact_mask(self):
+        self.assertEqual(agents.mask("13800000000 demo@example.org"),"[电话] [邮箱]")
+
+    def test_bad_input(self):
+        for fields in [dict(skill=""),dict(answer=[]),dict(answer=" "),dict(mode="file"),dict(job="a"*601)]:
+            with self.assertRaises(ValueError):
+                agents.run(context(**fields),lambda *_:"")
+
+
+class ParseTests(unittest.TestCase):
+    def test_docx(self):
+        from docx import Document
+        f=io.BytesIO()
+        d=Document()
+        d.add_paragraph("前")
+        d.add_table(1,1).cell(0,0).text="使用 Python 开发"
+        d.add_paragraph("后")
+        d.save(f)
+        self.assertEqual(server.extract("docx",f.getvalue()),"前\n使用 Python 开发\n后")
+
+    def test_pdf(self):
+        from pypdf import PdfWriter
+        from pypdf.generic import NameObject as N,DecodedStreamObject,DictionaryObject as D
+        pdf=PdfWriter()
+        page=pdf.add_blank_page(200,200)
+        page["/Resources"][N("/Font")]=D({N("/F1"):D({N("/Type"):N("/Font"),N("/Subtype"):N("/Type1"),N("/BaseFont"):N("/Helvetica")})})
+        stream=DecodedStreamObject()
+        stream.set_data(b"BT /F1 12 Tf 10 100 Td (Python) Tj ET")
+        page[N("/Contents")]=stream
+        f=io.BytesIO()
+        pdf.write(f)
+        self.assertEqual(server.extract("pdf",f.getvalue()),"Python")
+
+    def test_size_and_ext(self):
+        for ext,body in [("html",b"abc"),("pdf",b""),("pdf",b"a"*5000001)]:
+            with self.assertRaises(ValueError):
+                server.extract(ext,body)
+
+
+class HTTPTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server=server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler)
+        cls.port=cls.server.server_port
+        cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(3)
+
+    def http(self,path,data=None,**headers):
+        c=HTTPConnection("127.0.0.1",self.port,timeout=6)
+        hdr={"Content-Type":"application/json","Origin":"http://127.0.0.1:"+str(self.port)}
+        c.request("GET" if data is None else "POST",path,None if data is None else json.dumps(data),{**hdr,**headers})
+        r=c.getresponse()
+        result=(r.status,r.read())
+        c.close()
+        return result
+
+    def test_static(self):
+        self.assertIn(b"RoleLens",self.http("/")[1])
+        self.assertEqual(self.http("/server.py")[0],404)
+        self.assertEqual(self.http("/",Host="example.org")[0],403)
+
+    def test_origin(self):
+        self.assertEqual(self.http("/api/agent",context(),Origin="null")[0],403)
+        self.assertEqual(self.http("/api/agent",context(),**{"Content-Type":"text/plain"})[0],403)
+        self.assertEqual(self.http("/api/agent",context(answer="X"*55000))[0],413)
+
+    def test_unavailable(self):
+        with patch.object(agents,'ollama',side_effect=ConnectionError):
+            self.assertEqual(self.http("/api/agent",context())[0],503)
+            self.assertFalse(json.loads(self.http("/api/status")[1])["ready"])
+
+    def test_import(self):
+        from docx import Document
+        f=io.BytesIO()
+        d=Document()
+        d.add_paragraph("RAG")
+        d.save(f)
+        status,body=self.http("/api/parse",dict(ext="docx",data=base64.b64encode(f.getvalue()).decode()))
+        self.assertEqual(status,200)
+        self.assertEqual(json.loads(body)["text"],"RAG")
+        self.assertEqual(self.http("/api/parse",{"ext":"docx","data":"!"})[0],422)
+
+    def test_agent(self):
+        with patch.object(agents,'ollama',return_value={"message":{"content":"编写了 12 项测试"}}):
+            result=self.http("/api/agent",context(mode="rewrite"))
+            self.assertEqual(result[0],200)
+            self.assertIn("evidence", json.loads(result[1])["trace"])
+
+
+if __name__=="__main__":
+    unittest.main()
