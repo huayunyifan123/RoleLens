@@ -20,3 +20,21 @@ docker compose exec app cat /data/accounts.json
 Actions → Neural retrieval。EX8787_RAGAS=1 运行 semantic_eval.py 导出 ranking.json，按 workflow 的隔离环境执行 ragas_report.py。对 30 道有标注题的真实重排前三结果运行 RAGAS ID 精确率与召回率，空结果计零。无答案题另看 Empty。指标评价检索，不计生成忠实度。
 
 压力测试仅限 CI 临时卷，会覆盖测试账号数据。pressure.py 在容器内通过 HTTP 交替访问两个账号，覆盖错密、同名替换、删除隔离和 Redis 命中，按 1/8/16 并发各 160 次，报告吞吐量及延迟。测试已保存项目的 BM25 search 接口。数据集很小，不代表神经推理吞吐量。
+
+## 工作流和权限
+
+进入首页的「智能工作流」或 /workspace。NoteTrace 使用本账号的已导入资料，RoleLens 使用本账号最后保存的项目（BM25）。LangGraph 编排检索、撰写、核验。默认流式摘录；启用 AI 后使用独立生成和审校提示，逐段显示草稿。核验节点通过 MCP stdio 调用 check_evidence，只传草稿和命中片段，未命中直接结束。风险提示不能保证事实正确。离开页面不保存草稿。
+
+PowerShell 启用容器内模型（只供工作流，首次下载需要网络）：
+
+~~~powershell
+$env:USE_OLLAMA="1"
+docker compose --profile ai up -d --build --wait
+docker compose --profile ai exec ollama ollama pull qwen2.5:1.5b
+~~~
+
+原 Basic 登录用于浏览器、原 API 和 POST /api/token 换取 15 分钟 JWT。工作台只在内存存储令牌，POST /api/stream 需要 Bearer，使用 JSON 字段 q。服务重启或角色调整会使旧令牌失效。首个账号（默认 alice）管理角色，其他账号默认为编辑。工作台下方可以为其他账号设置只读、编辑或管理员；管理员也只能检索自己的资料。只读账号可以查看自己的资料、使用工作流，不能写入问答历史。角色保存在数据卷 roles.json，采用单服务进程。
+
+Grafana 只读面板 http://127.0.0.1:3102/d/kb 使用内部 Prometheus。所有本机用户都能看到聚合指标，不记录查询、账号或令牌为标签。首次采样需等待；没有工作流时相应曲线为空。
+
+Actions 使用隔离测试账号和三道英文合成题，以实际 SSE 草稿和引用作为 RAGAS Faithfulness 输入。Qwen 1.5B 生成，3B 判断支持度。仅用于回归观察，不能代表真实中文业务准确率。

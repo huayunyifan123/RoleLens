@@ -1,0 +1,147 @@
+{
+  "title": "RoleLens · 工作流监控",
+  "uid": "kb",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "请求速率 · 按状态码",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "kbprom"
+      },
+      "targets": [
+        {
+          "expr": "sum by(code) (rate(kb_http_total[1m]))",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "首部延迟 P95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "kbprom"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(kb_http_seconds_bucket[5m])))",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "工作流结束次数 · 按状态",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "kbprom"
+      },
+      "targets": [
+        {
+          "expr": "sum by(outcome) (kb_workflows_total)",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "缓存命中率",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "kbprom"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(kb_http_total{cache=\"HIT\"}[5m])) / sum(rate(kb_http_total{cache=~\"HIT|MISS|BYPASS\"}[5m]))",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "工作流全程 P95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "kbprom"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(kb_workflow_seconds_bucket[5m])))",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    }
+  ],
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  }
+}

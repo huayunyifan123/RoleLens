@@ -6,6 +6,7 @@ services:
       args:
         NEURAL: ${NEURAL:-0}
     environment:
+      USE_OLLAMA: ${USE_OLLAMA:-0}
       NT_NEURAL: ${NEURAL:-0}
     ports: ["127.0.0.1:8787:8787"]
     volumes: ["private:/data"]
@@ -24,5 +25,27 @@ services:
       test: ["CMD","redis-cli","ping"]
       interval: 2s
       retries: 15
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama:latest
+    volumes: ["models:/root/.ollama"]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  grafana:
+    image: grafana/grafana:12.2.0
+    ports: ["127.0.0.1:3102:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./source.yml:/etc/grafana/provisioning/datasources/kb.yaml:ro
+      - ./boards.yml:/etc/grafana/provisioning/dashboards/kb.yaml:ro
+      - ./dashboard.json:/var/lib/grafana/dashboards/kb.json:ro
 volumes:
+  models:
   private:

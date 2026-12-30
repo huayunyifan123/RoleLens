@@ -7,6 +7,12 @@ import secrets
 import threading
 from pathlib import Path
 
+import sqlite3
+from contextlib import closing
+from access import Access
+from pipeline import stream
+from prometheus_client import start_http_server, Counter, Histogram
+import time
 import redis
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -37,7 +43,24 @@ cache = redis.Redis(host=os.getenv('CACHE_HOST','redis'), socket_connect_timeout
 app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 
 
+access=Access(ROOT,accounts,ORIGIN)
+start_http_server(9091)
+requests=Counter('kb_http','Responses',['code','cache'])
+latency=Histogram('kb_http_seconds','Time to HTTP headers')
+
+
+@app.middleware('http')
+async def observe(request,call_next):
+    start=time.monotonic()
+    response=await call_next(request)
+    latency.observe(time.monotonic()-start)
+    requests.labels(str(response.status_code),response.headers.get('X-Cache','NONE')).inc()
+    return response
+
+
 def identify(header):
+    if header.lower().startswith('bearer '):
+        return access.verify(header)
     try:
         scheme, encoded = header.split()
         user, password = base64.b64decode(encoded,validate=True).decode('ascii').split(':',1)
@@ -77,6 +100,16 @@ def execute(user, path, data, response):
     def retrieve(query,docs):
         return semantic.search(query,docs,cache_dir=home)[:3]
 
+    if NOTE and path=='internal/retrieve':
+        with locks[user]:
+            if not (home/'notes.sqlite').exists():
+                return []
+            with closing(sqlite3.connect(home/'notes.sqlite')) as db:
+                rows=db.execute('SELECT name,loc,body,vec FROM notes').fetchall()
+            q=data['q']
+            hits=cached(['notes',os.getenv('NT_NEURAL'),knowledge.VECTOR_ID,q,rows],
+                        lambda:knowledge.rank(rows,q,cache_dir=home))
+            return [h['text'] for h in hits[:3]]
     if NOTE and path=='api':
         def rank(rows,query):
             return cached(['notes',os.getenv('NT_NEURAL'),knowledge.VECTOR_ID,query,rows],
@@ -143,10 +176,12 @@ async def gateway(path:str,request:Request,response:Response):
         if not NOTE and path=='api/status':
             return await run_in_threadpool(server.agents.status)
         files={'/':'knowledge.html'} if NOTE else server.FILES
-        if '/'+path not in files:
+        if path!='workspace' and '/'+path not in files:
             raise HTTPException(404)
-        if not NOTE and not path:
-            html=Path('index.html').read_text().replace('<head>','<head><meta name="team" content="1">')
+        if path=='workspace':
+            return FileResponse('workspace.html',headers={'Cache-Control':'no-store'})
+        if not path:
+            html=Path(files['/']).read_text().replace('<header>','<header><a href="/workspace">智能工作流</a>',1).replace('<head>','<head><meta name="team" content="1">')
             return Response(html,media_type='text/html',headers={'Cache-Control':'no-store'})
         return FileResponse(files['/'+path],headers={'Cache-Control':'no-store'})
     if request.headers.get('origin')!=ORIGIN or request.headers.get('content-type')!='application/json':
@@ -159,6 +194,27 @@ async def gateway(path:str,request:Request,response:Response):
         data=await request.json()
         if not isinstance(data,dict):
             raise ValueError()
+        if path=='api/token':
+            if not request.headers.get('authorization','').lower().startswith('basic '):
+                raise HTTPException(401)
+            return access.issue(user)
+        if path=='api/roles':
+            return access.manage(user,data)
+        if not path.startswith('api/'):
+            raise HTTPException(404)
+        access.allow(user,path,data.get('op'))
+        if path=='api/stream':
+            if not request.headers.get('authorization','').lower().startswith('bearer '):
+                raise HTTPException(401)
+            q=data.get('q')
+            if not isinstance(q,str) or not 1<=len(q.strip())<=500:
+                raise HTTPException(422)
+            def lookup(query):
+                if NOTE:
+                    return execute(user,'internal/retrieve',dict(q=query),Response())
+                matches=execute(user,'api/project',dict(op='search',query=query),Response())
+                return [s[:800] for s in matches['hits']]
+            return stream(q,lookup)
         return await run_in_threadpool(execute,user,path,data,response)
     except (ValueError,KeyError,TypeError,AttributeError,ImportError) as exc:
         return JSONResponse({'error':str(exc)[:140] if type(exc)==ValueError else '输入无效或依赖未安装'},422)
