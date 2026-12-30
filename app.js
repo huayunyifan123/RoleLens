@@ -137,10 +137,35 @@ function openInputs(){
   for(const k of ['title','jd','cv','extra'])$(k).value=state?.[k]||'';
   $('err').textContent='';$('inputs').showModal();
 }
+async function modelStatus(){
+  if(!local)return;
+  const detail=$('modelinfo');
+  let caption='服务未连接',message='无法连接 RoleLens。请重新启动本机服务。';
+  ai=false;
+  try{
+    const response=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(6500)});
+    if(!response.ok)throw Error();
+    const status=await response.json();
+    ai=status.ready===true;
+    caption=ai?'本机模型在线':status.service?'模型待下载':'Ollama 未连接';
+    message=ai?status.model+' 已安装，可进行本机推理。首次回答需要加载模型。':
+      status.service?'Ollama 已连接，缺少本地模型 '+status.model+'。运行 RoleLens-AI.cmd 下载并自检。':
+      '暂未连接到本机 Ollama。请在解压后的目录中双击 RoleLens-AI.cmd。安装完成后点击下方按钮重新检测，本页的作答会保留。';
+  }catch{}
+  $('local').querySelector('span').textContent=caption;
+  $('local').setAttribute('aria-label',caption+'，查看使用说明');
+  $('local').querySelector('i').style.background=ai?'#42a387':'#bd7b11';
+  if(detail&&detail.isConnected)detail.textContent=message;
+}
 function openHelp(){
   $('guide').innerHTML='<p>① 在“编辑资料”中粘贴简历和岗位描述，或导入纯文本。演示使用虚构资料。</p><p>② 选择岗位要求，检查对应简历行；修改后点击采纳，随后导出文本。简历原文件不会被改写。</p><p>③ 练习最多五道题。结构反馈只识别表达信号，请自己核对技术结论。</p><hr>'+
     (local?'<p>当前运行于本机 Python 服务。PDF / DOCX 仅在本机解析。点击模型功能时，只将选中的岗位句、相关经历或本题回答传给本机 Ollama。请使用可信的本地模型，不要输入密钥。</p>':'<p>本页使用离线规则。若需要 PDF / DOCX 或模型功能，下载完整源码，按 README 启动 Python 服务，然后打开 http://127.0.0.1:8787 。</p>')+
     '<p>页面不会自动保存或投递简历。导出的文件由你管理；使用第三方浏览器扩展或开启模型日志时请留意隐私。</p>';
+  if(local){
+    $('guide').insertAdjacentHTML('afterbegin','<div class="suggest"><strong>本机模型状态</strong><p id="modelinfo" role="status">正在检测…</p><button class="outline" id="refreshmodel">重新检测模型</button></div>');
+    $('refreshmodel').onclick=modelStatus;
+    modelStatus();
+  }
   if(!$('help').open)$('help').showModal();
 }
 function resume(){
@@ -184,6 +209,7 @@ async function agent(mode,button){
   if(mode==='feedback'&&a.note?.trim()){toast('请先保存补充回答，再切换追问。');return}
   if(mode==='feedback'&&!a.text.trim()){toast('请先写一段回答。');return}
   if(mode==='question'&&(a.text.trim()||a.followups?.length||a.note?.trim())&&!confirm('换题将清除本题回答和补充记录，继续吗？'))return;
+  if(!ai){openHelp();return}
   const version=++seq;
   button.disabled=true;button.textContent='正在请求本机模型…';
   try{
@@ -194,7 +220,7 @@ async function agent(mode,button){
     else if(mode==='question')Object.assign(a,{text:'',feedback:null,ai:null,note:'',followups:[],custom:res});
     else if(a.note?.trim()){toast('检测到新的补充草稿，已保留原追问。')}
     else{a.ai=res;a.feedback=E.coach(a.text,r)}
-  }catch(e){if(version===seq)toast(e.name==='AbortError'?'模型超时。请稍后重试。':e.message)}
+  }catch(e){if(version===seq){toast(e.name==='AbortError'?'模型超时。请稍后重试。':e.message);modelStatus()}}
   finally{if(version===seq)draw();
     else if(button.isConnected){
       button.disabled=false;
@@ -312,4 +338,7 @@ $('file').onchange=async e=>{
   finally{if(id===importId){$('submit').disabled=false;$('import').disabled=false}}
 };
 setup(E.sample,true);
-if(local)fetch('/api/status').then(r=>r.json()).then(s=>{ai=s.ready;$('local').querySelector('span').textContent=ai?'本机模型在线':'本机服务'}).catch(()=>{});
+if(local){
+  modelStatus();
+  window.addEventListener('focus',modelStatus);
+}

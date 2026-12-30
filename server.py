@@ -80,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.send(403,{})
         if self.path=="/api/status":
-            return self.send(200,{"ready":agents.ready()})
+            return self.send(200,agents.status())
         if self.path not in FILES:
             return self.send(404,{})
         file=ROOT/FILES[self.path]
@@ -117,6 +117,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(422,{"error":msg})
                 return self.send(200,{"text":text})
             try:
+                if not agents.ready():
+                    return self.send(503,{"error":"本地模型未就绪，请查看页面右上角的模型状态。"})
                 result=agents.run(data)
             except (OSError,KeyError,HTTPException,TypeError,json.JSONDecodeError,AttributeError):
                 return self.send(503,{"error":"本机模型暂不可用。请启动 Ollama 并检查模型名；仍可用规则练习。"})

@@ -13,3 +13,6 @@ test-results/
 
 RoleLens.html
 screen-*.png
+.runtime/
+ollama-windows-amd64.zip
+RoleLens-Windows.zip

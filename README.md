@@ -27,6 +27,10 @@ Local-first résumé review and interview practice. Trace each skill to source l
 | PDF / DOCX 正文提取 | — | 安装解析依赖后 | 安装解析依赖后 |
 | 模型出题、追问、改写、查看调用步骤 | — | — | ✓ |
 
+### Windows 一键运行 AI
+
+Windows x64 电脑装有 Python 3.10+，并有 9 GB 剩余空间时，解压项目并双击 **RoleLens-AI.cmd**。首次运行需要联网。它会检查本机 Ollama，按需下载并校验官方便携版，拉取 Qwen2.5 1.5B，再用虚构材料测试三个功能。验证通过后会打开练习页面。详见[本机运行说明](本机运行说明.md)。
+
 ### 本机服务
 
 建议使用 Python 3.11 或 3.12。在解压目录运行下列命令，Windows 也可在创建环境后双击 `start.cmd`。
@@ -75,7 +79,7 @@ macOS / Linux 使用 `.venv/bin/python` 替代上面的虚拟环境解释器路�
 
 ```sh
 node test_engine.js
-python -m unittest -v test_agents
+python -m unittest -v test_agents test_local_ai
 python build.py
 ```
 
@@ -90,6 +94,8 @@ python test_live.py
 ```
 
 [GitHub Actions](https://github.com/huayunyifan123/RoleLens/actions) 在独立的 Ubuntu 环境分别检查浏览器流程和真实模型。浏览器任务生成桌面与手机预览及单文件网页。模型任务用虚构数据验证工具选择和三种输出，运行摘要可查看实际回复。连通性测试不能证明模型的每条建议都正确。
+
+[Windows 验证](https://github.com/huayunyifan123/RoleLens/actions/workflows/windows.yml) 在独立的 Windows 机器上从 ZIP 解压并执行启动器。可在源码目录用 `python package_windows.py` 重新打包。只有指定文件会进入压缩包，模型、日志和本机测试记录均不打包。
 
 ## License
 

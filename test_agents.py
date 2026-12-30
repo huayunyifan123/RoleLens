@@ -188,7 +188,7 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.http("/api/parse",{"ext":"docx","data":"!"})[0],422)
 
     def test_agent(self):
-        with patch.object(agents,'ollama',return_value={"message":{"content":"编写了 12 项测试"}}):
+        with patch.object(agents,'ready',return_value=True), patch.object(agents,'ollama',return_value={"message":{"content":"编写了 12 项测试"}}):
             result=self.http("/api/agent",context(mode="rewrite"))
             self.assertEqual(result[0],200)
             self.assertIn("evidence", json.loads(result[1])["trace"])

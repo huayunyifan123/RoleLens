@@ -16,7 +16,7 @@ kill -0 "$server_pid"
 case "$1" in
   browser)
     node test_engine.js
-    python -m unittest -v test_agents
+    python -m unittest -v test_agents test_local_ai
     python build.py
     python -m pip install -q playwright
     python -m playwright install --with-deps chromium --only-shell
@@ -31,11 +31,14 @@ case "$1" in
         exit 1
     }
     docker exec "$container" ollama list
-    python test_live.py | tee /tmp/rolelens-replies
+    python -X utf8 local_ai.py --test-only || {
+        if [[ -f .runtime/live-error.txt ]]; then tail -n 12 .runtime/live-error.txt; fi
+        exit 1
+    }
     docker exec "$container" ollama ps
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
       printf '### Local Ollama · %s\n\n' "$model" >> "$GITHUB_STEP_SUMMARY"
-      sed 's/^/    /' /tmp/rolelens-replies >> "$GITHUB_STEP_SUMMARY"
+      sed 's/^/    /' .runtime/last-success.json >> "$GITHUB_STEP_SUMMARY"
     fi
     ;;
   *) echo "Expected browser or model"; exit 2 ;;

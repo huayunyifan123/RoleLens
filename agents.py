@@ -5,7 +5,7 @@ import json
 import os
 import re
 import unicodedata
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 
 MODEL = os.getenv("ROLELENS_MODEL", "qwen2.5:1.5b")
 MAX_TEXT = {"skill": 80, "job": 600, "evidence": 1200, "question": 500, "answer": 3000, "hint": 700}
@@ -34,12 +34,23 @@ def ollama(path, payload=None):
         conn.close()
 
 
-def ready():
+def status():
+    result = {"app":"RoleLens", "model":MODEL, "service":False, "ready":False}
     try:
-        names = [item["name"] for item in ollama("/api/tags")["models"]]
-        return MODEL in names or MODEL + ":latest" in names
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
+        installed = ollama("/api/tags")["models"]
+        if not isinstance(installed, list):
+            return result
+        local_names = [entry["name"] for entry in installed if isinstance(entry, dict)
+                       and not entry.get("remote_host") and not entry.get("remote_model")]
+        result["service"] = True
+        result["ready"] = (MODEL in local_names or MODEL + ":latest" in local_names) and not MODEL.endswith((":cloud","-cloud"))
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        pass
+    return result
+
+
+def ready():
+    return status()["ready"]
 
 
 def chat(instruction, data, schema=None):
